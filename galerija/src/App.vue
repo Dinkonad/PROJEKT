@@ -40,19 +40,33 @@
       <div class="alatna" :class="{ zalijepljena }">
         <div class="alatna-unutra">
           <div class="filtri" role="group" aria-label="Prikaz">
-            <button type="button" class="filtar" :class="{ aktivan: !samoOmiljene }" :aria-pressed="!samoOmiljene" @click="samoOmiljene = false">Sve <span class="broj">{{ meta.fotke.length }}</span></button>
-            <button type="button" class="filtar" :class="{ aktivan: samoOmiljene }" :aria-pressed="samoOmiljene" :disabled="!omiljene.size" @click="samoOmiljene = true">
+            <button type="button" class="filtar" :class="{ aktivan: !samoOmiljene && aktivnaMapa === 'sve' }" :aria-pressed="!samoOmiljene && aktivnaMapa === 'sve'" @click="odaberiMapu('sve')">Sve <span class="broj">{{ meta.fotke.length }}</span></button>
+            <button
+              v-for="m in mape"
+              :key="m.id"
+              type="button"
+              class="filtar"
+              :class="{ aktivan: !samoOmiljene && aktivnaMapa === m.id }"
+              :aria-pressed="!samoOmiljene && aktivnaMapa === m.id"
+              @click="odaberiMapu(m.id)"
+            >{{ m.n }} <span class="broj">{{ brojPoMapi[m.id] || 0 }}</span></button>
+            <button type="button" class="filtar" :class="{ aktivan: samoOmiljene }" :aria-pressed="samoOmiljene" :disabled="!omiljene.size" @click="prikaziOmiljene">
               <Ikona ime="srce" class="mala-ikona" />Omiljene <span class="broj">{{ omiljene.size }}</span>
             </button>
           </div>
           <span class="razmak"></span>
-          <span class="savjet-odabira savjet-dodir">Drži fotografiju za odabir</span>
-          <span class="savjet-odabira savjet-mis">Kvačica u kutu fotografije za odabir</span>
+          <button v-if="trenutnaMapa && !samoOmiljene && prikazane.length" type="button" class="filtar filtar-preuzmi" @click="preuzmiMapu">
+            <Ikona :ime="zakljucano ? 'lokot' : 'preuzmi'" class="mala-ikona" />Preuzmi<span class="samo-sirok">&nbsp;mapu</span>
+          </button>
+          <template v-else>
+            <span class="savjet-odabira savjet-dodir">Drži fotografiju za odabir</span>
+            <span class="savjet-odabira savjet-mis">Kvačica u kutu fotografije za odabir</span>
+          </template>
         </div>
       </div>
 
       <Mreza
-        :stavke="prikazane"
+        :stavke="stavkeMreze"
         :urlovi="urlovi"
         :odabrane="odabrane"
         :omiljene="omiljene"
@@ -130,6 +144,7 @@ const zadanaPoruka = 'Ako objavljujete fotografije, molim vas da me označite na
 
 const token = (location.pathname.match(/^\/g\/([A-Za-z0-9_-]{16,64})\/?$/) || [])[1] || '';
 const oznakaLinka = new URLSearchParams(location.search).get('k') || '';
+const mapaIzLinka = new URLSearchParams(location.search).get('mapa') || '';   // link na točno jednu mapu (npr. "Dan 2")
 
 const stanje = ref(token ? 'ucitava' : 'nema'); // ucitava | nema | greska | pin | spremno
 const greskaTekst = ref('');
@@ -139,6 +154,7 @@ const pinGreska = ref('');
 const pinZauzet = ref(false);
 
 const samoOmiljene = ref(false);
+const aktivnaMapa = ref('sve'); // 'sve' | id mape
 const odabrane = ref(new Set());
 const nacinOdabira = computed(() => odabrane.value.size > 0); // odabir traje dok je išta označeno
 const omiljene = ref(new Set());
@@ -175,7 +191,11 @@ const prihvati = (o) => {
   Object.entries(o.urlovi || {}).forEach(([id, u]) => { urlovi[id] = { ...(urlovi[id] || {}), t: u }; });
   citajOmiljene();
   stanje.value = 'spremno';
-  try { history.replaceState(null, '', location.pathname); } catch { /* ništa */ }   // ?k=ime se ne kopira dalje
+  const izLinka = (o.mape || []).some((m) => m.id === mapaIzLinka);
+  if (izLinka) aktivnaMapa.value = mapaIzLinka;
+  postaviAdresu();   // ?k=ime se ne kopira dalje, ?mapa= ostaje
+  // link na mapu: odmah na fotke (bez glatkog pomicanja, koje prekine slaganje mreže)
+  if (izLinka) setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 300);
   document.title = `${o.naziv} · ${marka}`;
 };
 
@@ -244,7 +264,52 @@ const heroMeta = computed(() => {
 });
 const naslovnaBoja = computed(() => (meta.value.fotke.find((f) => f.i === meta.value.naslovnaId) || {}).c || '');
 const zakljucano = computed(() => meta.value?.preuzimanje === 'zakljucano');
-const prikazane = computed(() => (samoOmiljene.value ? meta.value.fotke.filter((f) => omiljene.value.has(f.i)) : meta.value.fotke));
+// ---------- mape ("Dan 1", "Finale"...)
+const mape = computed(() => meta.value?.mape || []);
+const trenutnaMapa = computed(() => mape.value.find((m) => m.id === aktivnaMapa.value) || null);
+const brojPoMapi = computed(() => {
+  const b = {};
+  meta.value.fotke.forEach((f) => { if (f.a) b[f.a] = (b[f.a] || 0) + 1; });
+  return b;
+});
+// "Sve" s mapama: fotke složene po mapama (redom kako ih je fotograf posložio), ostale na kraju
+const grupe = computed(() => {
+  if (!mape.value.length) return [];
+  const poznate = new Set(mape.value.map((m) => m.id));
+  const izlaz = mape.value.map((m) => ({ id: m.id, naslov: m.n, fotke: meta.value.fotke.filter((f) => f.a === m.id) }));
+  izlaz.push({ id: '_ostalo', naslov: 'Ostale fotografije', fotke: meta.value.fotke.filter((f) => !poznate.has(f.a)) });
+  return izlaz.filter((g) => g.fotke.length);
+});
+const prikazane = computed(() => {
+  if (samoOmiljene.value) return meta.value.fotke.filter((f) => omiljene.value.has(f.i));
+  if (trenutnaMapa.value) return meta.value.fotke.filter((f) => f.a === trenutnaMapa.value.id);
+  return grupe.value.length ? grupe.value.flatMap((g) => g.fotke) : meta.value.fotke;
+});
+// mreža u "Sve" dobije naslove mapa između fotki (svjetlosnik i odabir koriste prikazane, bez naslova)
+const stavkeMreze = computed(() => {
+  if (samoOmiljene.value || trenutnaMapa.value || grupe.value.length < 2) return prikazane.value;
+  return grupe.value.flatMap((g) => [{ odjeljak: g.naslov, broj: g.fotke.length, i: `_${g.id}` }, ...g.fotke]);
+});
+
+const postaviAdresu = () => {
+  const upit = trenutnaMapa.value ? `?mapa=${encodeURIComponent(trenutnaMapa.value.id)}` : '';
+  try { history.replaceState(null, '', location.pathname + upit); } catch { /* ništa */ }
+};
+
+const odaberiMapu = (id) => {
+  samoOmiljene.value = false;
+  aktivnaMapa.value = id;
+  ocistiOdabir();
+  postaviAdresu();
+  if (zalijepljena.value) idiNaFotke();
+};
+
+const prikaziOmiljene = () => {
+  aktivnaMapa.value = 'sve';
+  samoOmiljene.value = true;
+  ocistiOdabir();
+  postaviAdresu();
+};
 const mozeDijeliDatoteke = computed(() => {
   try {
     return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.jpg', { type: 'image/jpeg' })] }));
@@ -412,14 +477,16 @@ const preuzmiNekoliko = async (fotke) => {
   }
 };
 
-const preuzmiSve = () => {
+const preuzmiSve = (fotke = meta.value.fotke) => {
   if (!provjeriDozvoluPreuzimanja()) return;
-  if (zaGaleriju(meta.value.fotke)) { spremanje.value = { fotke: meta.value.fotke }; return; }
-  if (mozeUMapu()) { spremiUMapu(meta.value.fotke); return; }
+  if (zaGaleriju(fotke)) { spremanje.value = { fotke }; return; }
+  if (mozeUMapu()) { spremiUMapu(fotke); return; }
   // preglednici bez odabira mape (Firefox, Safari) i RAW na mobitelu: fotke se skidaju jedna po jedna
-  if (meta.value.fotke.length <= MAX_POJEDINACNO_SVE) { preuzmiNekoliko(meta.value.fotke); return; }
+  if (fotke.length <= MAX_POJEDINACNO_SVE) { preuzmiNekoliko(fotke); return; }
   javi(`Odjednom se može preuzeti najviše ${MAX_POJEDINACNO_SVE} fotografija. Odaberi manje fotografija.`);
 };
+
+const preuzmiMapu = () => preuzmiSve(prikazane.value);
 
 const preuzmiOdabrane = () => {
   if (!provjeriDozvoluPreuzimanja()) return;
@@ -566,6 +633,24 @@ onBeforeUnmount(() => {
 .filtri {
   display: flex;
   gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.filtri::-webkit-scrollbar {
+  display: none;
+}
+
+.filtar {
+  flex: none;
+  white-space: nowrap;
+}
+
+.filtar-preuzmi {
+  border-color: rgba(214, 182, 127, 0.45);
+  color: var(--akcent);
 }
 
 .filtar {
@@ -593,7 +678,8 @@ onBeforeUnmount(() => {
   cursor: default;
 }
 
-.filtar.aktivan {
+.filtar.aktivan,
+.filtar.aktivan:hover:not(:disabled) {
   background: var(--tekst);
   border-color: var(--tekst);
   color: #111;

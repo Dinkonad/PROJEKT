@@ -6,11 +6,12 @@ import { pripremiFotku, ekstenzija } from '@/utils/slike.js';
 export const BACKEND_URL = (import.meta.env.VITE_GARMIN_BACKEND_URL || '').replace(/\/+$/, '');
 export const GALERIJA_URL = (import.meta.env.VITE_GALERIJA_URL || '').replace(/\/+$/, '');
 
-export const linkGalerije = (token, ref = '') => {
+export const linkGalerije = (token, ref = '', mapa = '') => {
   if (!GALERIJA_URL) return '';
   const osnova = `${GALERIJA_URL}/g/${token}`;
   const k = String(ref || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24);
-  return k ? `${osnova}?k=${k}` : osnova;
+  const upit = [k && `k=${k}`, mapa && `mapa=${encodeURIComponent(mapa)}`].filter(Boolean).join('&');
+  return upit ? `${osnova}?${upit}` : osnova;
 };
 
 async function poziv(putanja, opcije = {}, timeoutMs = 60000) {
@@ -45,6 +46,9 @@ export const noviToken = (gid) => post(`/galerije/${gid}/novi-token`);
 export const postaviPin = (gid, pin) => post(`/galerije/${gid}/pin`, { pin: pin || null });
 export const popisFotki = (gid) => poziv(`/galerije/${gid}/fotke`);
 export const obrisiFotke = (gid, ids) => post(`/galerije/${gid}/fotke/obrisi`, { ids });
+// mape: šalje se cijeli popis [{ id, n, s }] (redoslijed = poredak u popisu, s = skrivena)
+export const spremiMape = (gid, mape) => post(`/galerije/${gid}/mape`, { mape });
+export const premjestiFotke = (gid, ids, mapa) => post(`/galerije/${gid}/fotke/premjesti`, { ids, mapa: mapa || null });
 export const postaviNaslovnu = (gid, id) => post(`/galerije/${gid}/naslovna`, { id });
 export const obrisiGaleriju = (gid) => post(`/galerije/${gid}/obrisi`);
 // zbroj veličina svih datoteka u R2 bucketu (backend ga pamti 10 minuta)
@@ -79,7 +83,7 @@ async function saPonavljanjem(fn, pokusaja = 3) {
 
 // Svaka datoteka: obrada u pregledniku -> dozvole -> upload (mala, srednja, original) -> upis u popis galerije.
 // stanja[] su reaktivni objekti koje UI prikazuje: { ime, velicina, stanje, napredak, greska }
-export async function uploadajFotke(gid, datoteke, stanja, { paralelno = 3, prekid } = {}) {
+export async function uploadajFotke(gid, datoteke, stanja, { paralelno = 3, prekid, mapa = null } = {}) {
   let sljedeca = 0;
   const cekajUpis = [];
 
@@ -87,7 +91,7 @@ export async function uploadajFotke(gid, datoteke, stanja, { paralelno = 3, prek
     const paket = cekajUpis.splice(0, cekajUpis.length);
     if (!paket.length) return;
     try {
-      await saPonavljanjem(() => post(`/galerije/${gid}/fotke`, { fotke: paket.map((p) => p.zapis) }));
+      await saPonavljanjem(() => post(`/galerije/${gid}/fotke`, { fotke: paket.map((p) => p.zapis), mapa }));
       paket.forEach((p) => { p.stanje.stanje = 'spremljeno'; p.stanje.napredak = 1; });
     } catch (e) {
       paket.forEach((p) => { p.stanje.stanje = 'greska'; p.stanje.greska = e.message; });

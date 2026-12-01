@@ -2,7 +2,9 @@
   <div ref="kontejner" class="mreza" :style="{ '--razmak': `${razmak}px` }">
     <p v-if="!stavke.length" class="prazno">Nema fotografija u ovom prikazu.</p>
 
-    <div v-for="(red, r) in redovi" :key="r" class="red" :style="{ height: `${red.h}px` }">
+    <template v-for="(red, r) in redovi" :key="r">
+    <h2 v-if="red.naslov" class="odjeljak">{{ red.naslov }} <span class="odjeljak-broj">{{ red.broj }}</span></h2>
+    <div v-else class="red" :style="{ height: `${red.h}px` }">
       <div
         v-for="(x, k) in red.stavke"
         :key="x.s.i"
@@ -59,6 +61,7 @@
         </button>
       </div>
     </div>
+    </template>
   </div>
 </template>
 
@@ -100,6 +103,12 @@ const redovi = computed(() => {
     zbroj = 0;
   };
   for (const s of props.stavke) {
+    // naslov mape ("Dan 1"): zatvara započeti red i stoji sam u svom retku
+    if (s.odjeljak) {
+      if (red.length) zatvori(true);
+      izlaz.push({ naslov: s.odjeljak, broj: s.broj });
+      continue;
+    }
     const ar = Math.max(0.2, Math.min(5, (s.w || 3) / (s.h || 2)));
     red.push({ s, ar });
     zbroj += ar;
@@ -209,6 +218,28 @@ onBeforeUnmount(() => {
 .red {
   display: flex;
   gap: var(--razmak);
+}
+
+.odjeljak {
+  margin: 34px 0 10px;
+  padding: 0 12px;
+  font-family: var(--font-naslov);
+  font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
+.odjeljak:first-child {
+  margin-top: 8px;
+}
+
+.odjeljak-broj {
+  margin-left: 6px;
+  color: var(--tekst-3);
+  font-family: var(--font-tijelo, inherit);
+  font-size: 0.9rem;
+  font-weight: 400;
+  vertical-align: middle;
 }
 
 .plocica {

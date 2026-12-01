@@ -57,6 +57,13 @@
       <!-- UPLOAD -->
       <section class="sekcija">
         <h2 class="sekcija-naslov"><span class="material-icons" aria-hidden="true">cloud_upload</span>Dodaj fotke</h2>
+        <div v-if="mape.length" class="upload-mapa">
+          <label for="u-mapa">Fotke idu u mapu</label>
+          <select id="u-mapa" v-model="mapaZaUpload" class="unos unos-mali" :disabled="uploadAktivan">
+            <option value="">Bez mape</option>
+            <option v-for="m in mape" :key="m.id" :value="m.id">{{ m.n }}{{ m.s ? ' (skrivena)' : '' }}</option>
+          </select>
+        </div>
         <div
           class="odlozi"
           :class="{ povuceno }"
@@ -102,22 +109,79 @@
         <div class="sekcija-red">
           <h2 class="sekcija-naslov"><span class="material-icons" aria-hidden="true">photo_library</span>Fotografije ({{ fotke.length }})</h2>
           <span class="razmak"></span>
-          <template v-if="fotke.length">
-            <button type="button" class="gumb-tekst" @click="odaberiSve">{{ odabrane.length === fotke.length ? 'Poništi odabir' : 'Odaberi sve' }}</button>
+          <template v-if="prikazaneFotke.length">
+            <button type="button" class="gumb-tekst" @click="odaberiSve">{{ odabrane.length === prikazaneFotke.length ? 'Poništi odabir' : 'Odaberi sve' }}</button>
           </template>
         </div>
+
+        <!-- MAPE -->
+        <div class="mape-traka" role="group" aria-label="Mape">
+          <button type="button" class="mapa-chip" :class="{ aktivna: aktivnaMapa === 'sve' }" :aria-pressed="aktivnaMapa === 'sve'" @click="odaberiMapu('sve')">
+            Sve <span class="mapa-broj">{{ fotke.length }}</span>
+          </button>
+          <button
+            v-for="m in mape"
+            :key="m.id"
+            type="button"
+            class="mapa-chip"
+            :class="{ aktivna: aktivnaMapa === m.id, skrivena: m.s }"
+            :aria-pressed="aktivnaMapa === m.id"
+            @click="odaberiMapu(m.id)"
+          >
+            <span v-if="m.s" class="material-icons" aria-label="skrivena">visibility_off</span>{{ m.n }} <span class="mapa-broj">{{ brojUMapi[m.id] || 0 }}</span>
+          </button>
+          <button v-if="mape.length && brojUMapi['']" type="button" class="mapa-chip" :class="{ aktivna: aktivnaMapa === 'bez' }" :aria-pressed="aktivnaMapa === 'bez'" @click="odaberiMapu('bez')">
+            Bez mape <span class="mapa-broj">{{ brojUMapi[''] }}</span>
+          </button>
+          <form v-if="novaMapaOtvorena" class="nova-mapa" @submit.prevent="dodajMapu">
+            <input ref="novaMapaUnos" v-model="novaMapaNaziv" class="unos unos-mali" type="text" maxlength="60" placeholder="npr. Dan 1" aria-label="Naziv nove mape" @keydown.esc="novaMapaOtvorena = false" />
+            <button type="submit" class="gumb-primarni gumb-mali" :disabled="!novaMapaNaziv.trim() || spremaMape">Dodaj</button>
+            <button type="button" class="ikona-gumb ikona-mala" aria-label="Odustani" @click="novaMapaOtvorena = false"><span class="material-icons" aria-hidden="true">close</span></button>
+          </form>
+          <button v-else type="button" class="mapa-chip mapa-nova" @click="otvoriNovuMapu"><span class="material-icons" aria-hidden="true">create_new_folder</span>Nova mapa</button>
+        </div>
+
+        <div v-if="trenutnaMapa" class="mapa-alati">
+          <form v-if="preimenuje" class="nova-mapa" @submit.prevent="preimenujMapu">
+            <input ref="preimenujUnos" v-model="noviNaziv" class="unos unos-mali" type="text" maxlength="60" aria-label="Novi naziv mape" @keydown.esc="preimenuje = false" />
+            <button type="submit" class="gumb-primarni gumb-mali" :disabled="!noviNaziv.trim() || spremaMape">Spremi</button>
+            <button type="button" class="gumb-tekst" @click="preimenuje = false">Odustani</button>
+          </form>
+          <template v-else>
+            <strong class="mapa-naziv"><span class="material-icons" aria-hidden="true">folder</span>{{ trenutnaMapa.n }}</strong>
+            <button type="button" class="gumb-tekst" @click="zapocniPreimenovanje"><span class="material-icons" aria-hidden="true">edit</span>Preimenuj</button>
+            <button type="button" class="gumb-tekst" :disabled="spremaMape" @click="prebaciSkrivenost">
+              <span class="material-icons" aria-hidden="true">{{ trenutnaMapa.s ? 'visibility' : 'visibility_off' }}</span>{{ trenutnaMapa.s ? 'Prikaži klijentu' : 'Sakrij od klijenta' }}
+            </button>
+            <button type="button" class="gumb-tekst" :disabled="spremaMape || indeksMape === 0" aria-label="Pomakni mapu ulijevo" title="Pomakni ulijevo" @click="pomakniMapu(-1)"><span class="material-icons" aria-hidden="true">chevron_left</span></button>
+            <button type="button" class="gumb-tekst" :disabled="spremaMape || indeksMape === mape.length - 1" aria-label="Pomakni mapu udesno" title="Pomakni udesno" @click="pomakniMapu(1)"><span class="material-icons" aria-hidden="true">chevron_right</span></button>
+            <button v-if="GALERIJA_URL && !trenutnaMapa.s" type="button" class="gumb-tekst" @click="kopiraj(linkMape, 'mapa')">
+              <span class="material-icons" aria-hidden="true">link</span>{{ kopirano === 'mapa' ? 'Kopirano ✓' : 'Link na ovu mapu' }}
+            </button>
+            <span class="razmak"></span>
+            <button type="button" class="gumb-tekst gumb-tekst-opasno" @click="potvrdaBrisanjaMape = true"><span class="material-icons" aria-hidden="true">folder_delete</span>Obriši mapu</button>
+          </template>
+        </div>
+        <p v-if="trenutnaMapa?.s" class="mali">Ova mapa je skrivena: klijent ne vidi ni nju ni fotke u njoj. Možeš je puniti pa uključiti kad budeš spreman.</p>
+
         <p v-if="greskaFotki" class="mali mali-greska">{{ greskaFotki }}</p>
         <p v-else-if="!fotke.length" class="mali">Još nema fotki.</p>
+        <p v-else-if="!prikazaneFotke.length" class="mali">U ovoj mapi još nema fotki. Uploadaj ih (gore odaberi mapu) ili premjesti postojeće.</p>
 
         <div v-if="odabrane.length" class="alati-odabira">
           <strong>{{ odabrane.length }} odabrano</strong>
           <button v-if="odabrane.length === 1" type="button" class="gumb-sekundarni" @click="postaviKaoNaslovnu"><span class="material-icons" aria-hidden="true">star</span>Postavi naslovnu</button>
+          <select v-if="mape.length" class="unos unos-mali unos-premjesti" aria-label="Premjesti odabrane u mapu" :disabled="premjesta" @change="naPremjesti">
+            <option value="" selected disabled>{{ premjesta ? 'Premješta...' : 'Premjesti u…' }}</option>
+            <option v-for="m in mape" :key="m.id" :value="m.id">{{ m.n }}</option>
+            <option value="__bez">Bez mape</option>
+          </select>
           <button type="button" class="gumb-opasnost" @click="potvrdaBrisanjaFotki = true"><span class="material-icons" aria-hidden="true">delete</span>Obriši</button>
         </div>
 
         <div class="fotke">
           <button
-            v-for="f in fotke"
+            v-for="f in prikazaneFotke"
             :key="f.i"
             type="button"
             class="fotka"
@@ -233,6 +297,23 @@
     </Transition>
 
     <Transition name="fade">
+      <div v-if="potvrdaBrisanjaMape && trenutnaMapa" class="pozadina" @mousedown.self="potvrdaBrisanjaMape = false">
+        <div class="prozor" role="dialog" aria-modal="true">
+          <div class="prozor-zaglavlje"><h2>Obrisati mapu „{{ trenutnaMapa.n }}"?</h2></div>
+          <div class="prozor-tijelo">
+            <p v-if="brojUMapi[trenutnaMapa.id]">U mapi je {{ brojUMapi[trenutnaMapa.id] }} fotki. Mogu ostati u galeriji (bez mape) ili se trajno obrisati zajedno s mapom.</p>
+            <p v-else>Mapa je prazna.</p>
+            <div class="prozor-radnje prozor-radnje-stupac">
+              <button type="button" class="gumb-sekundarni" @click="potvrdaBrisanjaMape = false">Odustani</button>
+              <button type="button" class="gumb-sekundarni" :disabled="brise" @click="obrisiMapu(false)">{{ brojUMapi[trenutnaMapa.id] ? 'Samo mapu (fotke ostaju)' : 'Obriši mapu' }}</button>
+              <button v-if="brojUMapi[trenutnaMapa.id]" type="button" class="gumb-opasnost" :disabled="brise" @click="obrisiMapu(true)">{{ brise ? 'Briše se...' : 'Mapu i fotke' }}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
+
+    <Transition name="fade">
       <div v-if="potvrdaBrisanjaGalerije" class="pozadina" @mousedown.self="potvrdaBrisanjaGalerije = false">
         <div class="prozor" role="dialog" aria-modal="true">
           <div class="prozor-zaglavlje"><h2>Obrisati cijelu galeriju?</h2></div>
@@ -251,7 +332,7 @@
 
 <script setup>
 // Jedna galerija: link i QR za klijenta, upload (orig. netaknut), popis fotki, postavke (PIN, rok, zaključavanje), statistika.
-import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import QRCode from 'qrcode';
 import AZaglavljeStranice from './AZaglavljeStranice.vue';
@@ -259,7 +340,8 @@ import { db } from '@/services/firebase.js';
 import { doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { obavijesti } from '@/services/obavijest.js';
 import {
-  uploadajFotke, popisFotki, obrisiFotke, postaviNaslovnu, noviToken, postaviPin, obrisiGaleriju, linkGalerije, GALERIJA_URL
+  uploadajFotke, popisFotki, obrisiFotke, postaviNaslovnu, noviToken, postaviPin, obrisiGaleriju, linkGalerije, GALERIJA_URL,
+  spremiMape, premjestiFotke
 } from '@/services/galerije.js';
 import { ACCEPT, podrzanaDatoteka } from '@/utils/slike.js';
 
@@ -273,6 +355,20 @@ const fotke = ref([]);
 const urlovi = ref({});
 const greskaFotki = ref('');
 const odabrane = ref([]);
+
+// mape unutar galerije ("Dan 1", "Finale"...): 'sve' | 'bez' | id mape
+const mape = ref([]);
+const aktivnaMapa = ref('sve');
+const mapaZaUpload = ref('');
+const novaMapaOtvorena = ref(false);
+const novaMapaNaziv = ref('');
+const novaMapaUnos = ref(null);
+const preimenuje = ref(false);
+const noviNaziv = ref('');
+const preimenujUnos = ref(null);
+const potvrdaBrisanjaMape = ref(false);
+const spremaMape = ref(false);
+const premjesta = ref(false);
 
 const forma = reactive({ naziv: '', klijent: '', datum: '', rok: '', instagram: '', poruka: '' });
 const spremaPostavke = ref(false);
@@ -319,6 +415,10 @@ const osvjeziFotke = async () => {
     const o = await popisFotki(gid);
     fotke.value = o.fotke;
     urlovi.value = o.urlovi;
+    mape.value = o.mape || [];
+    const ids = new Set(mape.value.map((m) => m.id));
+    if (aktivnaMapa.value !== 'sve' && aktivnaMapa.value !== 'bez' && !ids.has(aktivnaMapa.value)) aktivnaMapa.value = 'sve';
+    if (mapaZaUpload.value && !ids.has(mapaZaUpload.value)) mapaZaUpload.value = '';
     odabrane.value = odabrane.value.filter((i) => o.fotke.some((f) => f.i === i));
   } catch (e) {
     greskaFotki.value = `Popis fotki se ne može učitati: ${e.message}`;
@@ -420,6 +520,126 @@ const napraviNoviLink = async () => {
   } catch (e) { obavijesti(`Greška: ${e.message}`, 'greska'); }
 };
 
+// ---------- mape
+const trenutnaMapa = computed(() => mape.value.find((m) => m.id === aktivnaMapa.value) || null);
+const indeksMape = computed(() => mape.value.findIndex((m) => m.id === aktivnaMapa.value));
+const linkMape = computed(() => (g.value?.token && trenutnaMapa.value ? linkGalerije(g.value.token, '', trenutnaMapa.value.id) : ''));
+const brojUMapi = computed(() => {
+  const b = {};
+  fotke.value.forEach((f) => { const k = f.a || ''; b[k] = (b[k] || 0) + 1; });
+  return b;
+});
+const prikazaneFotke = computed(() => {
+  if (aktivnaMapa.value === 'sve') return fotke.value;
+  if (aktivnaMapa.value === 'bez') return fotke.value.filter((f) => !f.a);
+  return fotke.value.filter((f) => f.a === aktivnaMapa.value);
+});
+
+const odaberiMapu = (id) => {
+  aktivnaMapa.value = id;
+  odabrane.value = [];
+  preimenuje.value = false;
+  // upload ide u mapu koju gledaš
+  if (!uploadAktivan.value) mapaZaUpload.value = mape.value.some((m) => m.id === id) ? id : '';
+};
+
+const noviIdMape = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+const spremiPopisMapa = async (novi) => {
+  spremaMape.value = true;
+  try {
+    const o = await spremiMape(gid, novi.map(({ id, n, s }) => ({ id, n, s: !!s })));
+    mape.value = o.mape;
+    return true;
+  } catch (e) {
+    obavijesti(`Mape nisu spremljene: ${e.message}`, 'greska');
+    return false;
+  } finally {
+    spremaMape.value = false;
+  }
+};
+
+const otvoriNovuMapu = async () => {
+  novaMapaNaziv.value = `Dan ${mape.value.length + 1}`;
+  novaMapaOtvorena.value = true;
+  await nextTick();
+  novaMapaUnos.value?.select();
+};
+
+const dodajMapu = async () => {
+  const n = novaMapaNaziv.value.trim();
+  if (!n || spremaMape.value) return;
+  const nova = { id: noviIdMape(), n, s: false };
+  if (await spremiPopisMapa([...mape.value, nova])) {
+    novaMapaOtvorena.value = false;
+    odaberiMapu(nova.id);
+  }
+};
+
+const zapocniPreimenovanje = async () => {
+  noviNaziv.value = trenutnaMapa.value.n;
+  preimenuje.value = true;
+  await nextTick();
+  preimenujUnos.value?.select();
+};
+
+const preimenujMapu = async () => {
+  const n = noviNaziv.value.trim();
+  if (!n) return;
+  if (await spremiPopisMapa(mape.value.map((m) => (m.id === aktivnaMapa.value ? { ...m, n } : m)))) preimenuje.value = false;
+};
+
+const prebaciSkrivenost = () => spremiPopisMapa(mape.value.map((m) => (m.id === aktivnaMapa.value ? { ...m, s: !m.s } : m)));
+
+const pomakniMapu = (smjer) => {
+  const i = indeksMape.value;
+  const j = i + smjer;
+  if (i < 0 || j < 0 || j >= mape.value.length) return;
+  const novi = [...mape.value];
+  [novi[i], novi[j]] = [novi[j], novi[i]];
+  spremiPopisMapa(novi);
+};
+
+const obrisiMapu = async (sFotkama) => {
+  const id = aktivnaMapa.value;
+  brise.value = true;
+  try {
+    if (sFotkama) {
+      const ids = fotke.value.filter((f) => f.a === id).map((f) => f.i);
+      if (ids.length) await obrisiFotke(gid, ids);
+    }
+    if (await spremiPopisMapa(mape.value.filter((m) => m.id !== id))) {
+      potvrdaBrisanjaMape.value = false;
+      odaberiMapu('sve');
+      obavijesti(sFotkama ? 'Mapa i njene fotke su obrisane.' : 'Mapa je obrisana, fotke su ostale u galeriji.');
+    }
+    await osvjeziFotke();
+  } catch (e) {
+    obavijesti(`Greška pri brisanju: ${e.message}`, 'greska');
+  } finally {
+    brise.value = false;
+  }
+};
+
+const naPremjesti = async (e) => {
+  const v = e.target.value;
+  e.target.value = '';
+  if (!v || !odabrane.value.length) return;
+  const mapa = v === '__bez' ? null : v;
+  premjesta.value = true;
+  try {
+    const o = await premjestiFotke(gid, odabrane.value, mapa);
+    odabrane.value = [];
+    await osvjeziFotke();
+    const naziv = mapa ? mape.value.find((m) => m.id === mapa)?.n : 'Bez mape';
+    obavijesti(`${o.premjesteno} fotki premješteno u „${naziv}".`);
+  } catch (err) {
+    obavijesti(`Premještanje nije uspjelo: ${err.message}`, 'greska');
+  } finally {
+    premjesta.value = false;
+  }
+};
+
 // ---------- upload
 const dodajDatoteke = (lista) => {
   const sve = [...lista];
@@ -440,14 +660,16 @@ const naDrop = (e) => {
   dodajDatoteke(e.dataTransfer?.files || []);
 };
 
-const pokreniUpload = async (datoteke) => {
+let mapaZadnjegUploada = null;
+const pokreniUpload = async (datoteke, mapa = mapaZaUpload.value || null) => {
   if (uploadAktivan.value) return;
   datotekeZaUpload = datoteke;
+  mapaZadnjegUploada = mapa;
   stanja.value = datoteke.map((f) => reactive({ ime: f.name, velicina: f.size, stanje: 'ceka', napredak: 0, greska: '' }));
   uploadAktivan.value = true;
   prekid.zaustavi = false;
   try {
-    await uploadajFotke(gid, datoteke, stanja.value, { paralelno: 3, prekid });
+    await uploadajFotke(gid, datoteke, stanja.value, { paralelno: 3, prekid, mapa });
   } finally {
     uploadAktivan.value = false;
     await osvjeziFotke();
@@ -458,7 +680,7 @@ const pokreniUpload = async (datoteke) => {
 
 const ponoviNeuspjele = () => {
   const ponovno = datotekeZaUpload.filter((_, i) => stanja.value[i]?.stanje === 'greska');
-  if (ponovno.length) pokreniUpload(ponovno);
+  if (ponovno.length) pokreniUpload(ponovno, mapaZadnjegUploada);
 };
 
 const ocistiPopis = () => { stanja.value = []; datotekeZaUpload = []; };
@@ -490,7 +712,9 @@ const prije = (e) => {
 const prebaciOdabir = (id) => {
   odabrane.value = odabrane.value.includes(id) ? odabrane.value.filter((x) => x !== id) : [...odabrane.value, id];
 };
-const odaberiSve = () => { odabrane.value = odabrane.value.length === fotke.value.length ? [] : fotke.value.map((f) => f.i); };
+const odaberiSve = () => {
+  odabrane.value = odabrane.value.length === prikazaneFotke.value.length ? [] : prikazaneFotke.value.map((f) => f.i);
+};
 
 const postaviKaoNaslovnu = async () => {
   try {
@@ -856,6 +1080,142 @@ onBeforeUnmount(() => {
 .st-greska .material-icons,
 .st-greska .mali {
   color: var(--danger);
+}
+
+/* mape */
+.upload-mapa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.upload-mapa label {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.unos-mali {
+  width: auto;
+  min-width: 0;
+  padding: 7px 10px;
+  font-size: 0.9rem;
+}
+
+.upload-mapa .unos-mali {
+  min-width: 180px;
+}
+
+.mape-traka {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.mapa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-body);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.mapa-chip:hover {
+  border-color: var(--accent);
+}
+
+.mapa-chip.aktivna {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #111);
+}
+
+.mapa-chip.skrivena:not(.aktivna) {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.mapa-chip .material-icons {
+  font-size: 16px;
+}
+
+.mapa-broj {
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+
+.mapa-nova {
+  border-style: dashed;
+  color: var(--text-muted);
+}
+
+.nova-mapa {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.gumb-mali {
+  padding: 7px 14px;
+  font-size: 0.88rem;
+}
+
+.ikona-mala {
+  width: 34px;
+  height: 34px;
+}
+
+.mapa-alati {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-small);
+}
+
+.mapa-naziv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-heading);
+}
+
+.mapa-naziv .material-icons {
+  font-size: 20px;
+  color: var(--accent);
+}
+
+.gumb-tekst:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.gumb-tekst-opasno:hover {
+  color: var(--danger);
+}
+
+.unos-premjesti {
+  min-width: 150px;
+}
+
+.prozor-radnje-stupac {
+  flex-wrap: wrap;
 }
 
 /* fotke */
