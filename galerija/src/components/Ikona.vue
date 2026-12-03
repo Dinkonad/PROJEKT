@@ -6,6 +6,7 @@
     <template v-else-if="ime === 'srce'"><path d="M12 20.5s-7.5-4.6-7.5-10.3A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.6c0 5.7-7.5 10.3-7.5 10.3z" /></template>
     <template v-else-if="ime === 'srce-puno'"><path d="M12 20.5s-7.5-4.6-7.5-10.3A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 7.5 2.6c0 5.7-7.5 10.3-7.5 10.3z" fill="currentColor" /></template>
     <template v-else-if="ime === 'preuzmi'"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" /></template>
+    <template v-else-if="ime === 'play'"><path d="M8 5.5v13l10.5-6.5z" /></template>
     <template v-else-if="ime === 'dijeli'"><path d="M12 15V4m0 0L8.5 7.5M12 4l3.5 3.5M6 12v7.5h12V12" /></template>
     <template v-else-if="ime === 'kvacica'"><path d="M5 12.5l4.5 4.5L19 7.5" /></template>
     <template v-else-if="ime === 'kvacica-krug'"><circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" /></template>

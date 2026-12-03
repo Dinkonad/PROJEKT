@@ -73,7 +73,7 @@
         >
           <span class="material-icons odlozi-ikona" aria-hidden="true">add_photo_alternate</span>
           <p class="odlozi-tekst">Povuci fotke ovdje</p>
-          <p class="mali">JPG, PNG, WebP, HEIC i RAW (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF). Original ostaje netaknut.</p>
+          <p class="mali">JPG, PNG, WebP, HEIC, RAW (CR2, CR3, NEF, ARW, DNG, ORF, RW2, RAF) i video (MP4, MOV, do 4 GB). Original ostaje netaknut.</p>
           <div class="odlozi-gumbi">
             <button type="button" class="gumb-primarni" :disabled="uploadAktivan" @click="$refs.datoteke.click()">Odaberi fotke</button>
             <button type="button" class="gumb-sekundarni" :disabled="uploadAktivan" @click="$refs.mapa.click()">Odaberi mapu</button>
@@ -99,6 +99,7 @@
               <span class="material-icons" aria-hidden="true">{{ ikonaStanja(s.stanje) }}</span>
               <span class="ime">{{ s.ime }}</span>
               <span class="mali">{{ opisStanja(s) }}</span>
+              <span v-if="s.upozorenje" class="upozorenje-videa" :title="s.upozorenje">{{ s.upozorenje }}</span>
             </li>
           </ul>
         </div>
@@ -195,6 +196,7 @@
             <span class="fotka-kvacica"><span class="material-icons" aria-hidden="true">{{ odabrane.includes(f.i) ? 'check_circle' : 'radio_button_unchecked' }}</span></span>
             <span v-if="g.naslovnaId === f.i" class="fotka-naslovna"><span class="material-icons" aria-hidden="true">star</span>Naslovna</span>
             <span v-if="f.t === 'raw'" class="fotka-raw">RAW</span>
+            <span v-if="f.t === 'video'" class="fotka-raw fotka-video"><span class="material-icons" aria-hidden="true">play_arrow</span>{{ trajanjeTekst(f.v) }}</span>
             <span v-if="g.fotkaPreuzimanja && g.fotkaPreuzimanja[f.i]" class="fotka-preuzimanja"><span class="material-icons" aria-hidden="true">download</span>{{ g.fotkaPreuzimanja[f.i] }}</span>
           </button>
         </div>
@@ -665,7 +667,7 @@ const pokreniUpload = async (datoteke, mapa = mapaZaUpload.value || null) => {
   if (uploadAktivan.value) return;
   datotekeZaUpload = datoteke;
   mapaZadnjegUploada = mapa;
-  stanja.value = datoteke.map((f) => reactive({ ime: f.name, velicina: f.size, stanje: 'ceka', napredak: 0, greska: '' }));
+  stanja.value = datoteke.map((f) => reactive({ ime: f.name, velicina: f.size, stanje: 'ceka', napredak: 0, greska: '', upozorenje: '' }));
   uploadAktivan.value = true;
   prekid.zaustavi = false;
   try {
@@ -681,6 +683,15 @@ const pokreniUpload = async (datoteke, mapa = mapaZaUpload.value || null) => {
 const ponoviNeuspjele = () => {
   const ponovno = datotekeZaUpload.filter((_, i) => stanja.value[i]?.stanje === 'greska');
   if (ponovno.length) pokreniUpload(ponovno, mapaZadnjegUploada);
+};
+
+const trajanjeTekst = (v) => {
+  const s = Math.round(Number(v) || 0);
+  if (!s) return 'Video';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const dv = (x) => String(x).padStart(2, '0');
+  return h ? `${h}:${dv(m)}:${dv(s % 60)}` : `${m}:${dv(s % 60)}`;
 };
 
 const ocistiPopis = () => { stanja.value = []; datotekeZaUpload = []; };
@@ -1494,4 +1505,9 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
+
+.fotka-video { display: inline-flex; align-items: center; gap: 2px; padding-left: 4px; }
+.fotka-video .material-icons { font-size: 15px; }
+.popis-datoteka li:has(.upozorenje-videa) { flex-wrap: wrap; }
+.upozorenje-videa { flex-basis: 100%; font-size: 0.75rem; color: #c77d1a; white-space: normal; }
 </style>

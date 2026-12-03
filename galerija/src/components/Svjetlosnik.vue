@@ -4,7 +4,7 @@
     class="svjetlosnik"
     role="dialog"
     aria-modal="true"
-    :aria-label="`Fotografija ${index + 1} od ${stavke.length}`"
+    :aria-label="`${trenutna.t === 'video' ? 'Video' : 'Fotografija'} ${index + 1} od ${stavke.length}`"
     tabindex="-1"
     :style="{ '--prozirnost': pozadinaProzirnost }"
     @keydown.esc.stop="$emit('zatvori')"
@@ -26,7 +26,20 @@
           :class="{ animira: anim }"
           :style="{ transform: `translate3d(calc(${s.pos * 100}% + ${dx}px), 0, 0)` }"
         >
-          <div class="zumiranje" :style="s.pos === 0 ? zumStil : null">
+          <div v-if="s.f.t === 'video' && s.pos === 0 && videoUrl[s.f.i]" class="video-okvir">
+            <video
+              class="video"
+              :src="videoUrl[s.f.i]"
+              :poster="urlovi[s.f.i] && (urlovi[s.f.i].m || urlovi[s.f.i].t)"
+              controls
+              playsinline
+              preload="metadata"
+              controlslist="nodownload"
+              @error="greskaVidea = 'Ovaj video se ne može pustiti u ovom pregledniku. Preuzmi ga i pogledaj na uređaju.'"
+            ></video>
+            <p v-if="greskaVidea" class="video-greska">{{ greskaVidea }}</p>
+          </div>
+          <div v-else class="zumiranje" :style="s.pos === 0 ? zumStil : null">
             <img v-if="urlovi[s.f.i] && urlovi[s.f.i].t" class="mala" :src="urlovi[s.f.i].t" alt="" draggable="false" />
             <img
               v-if="urlovi[s.f.i] && urlovi[s.f.i].m"
@@ -39,6 +52,7 @@
               @error="$emit('greska-slike', s.f.i, 'm')"
             />
             <div v-if="!(urlovi[s.f.i] && urlovi[s.f.i].t) && !(urlovi[s.f.i] && urlovi[s.f.i].m)" class="kolo" role="status" aria-label="Učitavanje"></div>
+            <span v-if="s.f.t === 'video'" class="video-play" aria-hidden="true"><Ikona ime="play" /></span>
           </div>
         </div>
       </div>
@@ -50,9 +64,6 @@
       <span class="razmak"></span>
       <button type="button" class="ikona" :class="{ srce: omiljene.has(trenutna.i) }" :aria-label="omiljene.has(trenutna.i) ? 'Ukloni iz omiljenih' : 'Dodaj u omiljene'" :aria-pressed="omiljene.has(trenutna.i)" @click="$emit('srce', trenutna.i)">
         <Ikona :ime="omiljene.has(trenutna.i) ? 'srce-puno' : 'srce'" />
-      </button>
-      <button v-if="mozeSpremiUFotografije && trenutna.t !== 'raw' && !zakljucano" type="button" class="ikona" aria-label="Spremi u Fotografije na mobitelu" title="Spremi u Fotografije" @click="$emit('spremi', trenutna.i)">
-        <Ikona ime="dijeli" />
       </button>
       <button type="button" class="ikona" :aria-label="zakljucano ? 'Preuzimanje je zaključano' : 'Preuzmi originalnu fotografiju'" :title="zakljucano ? 'Preuzimanje će biti omogućeno nakon uplate' : 'Preuzmi original'" @click="$emit('preuzmi', trenutna.i)">
         <Ikona :ime="zakljucano ? 'lokot' : 'preuzmi'" />
@@ -75,9 +86,9 @@ const props = defineProps({
   urlovi: { type: Object, required: true },
   omiljene: { type: Object, required: true },
   zakljucano: { type: Boolean, default: false },
-  mozeSpremiUFotografije: { type: Boolean, default: false }
+  dohvatiVideo: { type: Function, default: null },
 });
-const emit = defineEmits(['zatvori', 'srce', 'preuzmi', 'spremi', 'treba-m', 'greska-slike']);
+const emit = defineEmits(['zatvori', 'srce', 'preuzmi', 'treba-m', 'greska-slike']);
 
 const okvir = ref(null);
 const pozornica = ref(null);
@@ -89,6 +100,20 @@ const anim = ref(false);
 const uiVidljiv = ref(true);
 const zoom = reactive({ s: 1, x: 0, y: 0 });
 const ucitaneM = reactive({});
+const videoUrl = reactive({});
+const greskaVidea = ref('');
+
+// video: link za gledanje traži se tek kad se video otvori
+const pripremiVideo = async () => {
+  greskaVidea.value = '';
+  const f = trenutna.value;
+  if (!f || f.t !== 'video' || videoUrl[f.i] || !props.dohvatiVideo) return;
+  try {
+    videoUrl[f.i] = await props.dohvatiVideo(f.i);
+  } catch {
+    greskaVidea.value = 'Video se trenutno ne može učitati. Pokušaj ponovno.';
+  }
+};
 
 const trenutna = computed(() => props.stavke[index.value]);
 const slajdovi = computed(() => {
@@ -111,6 +136,8 @@ const sirinaEkrana = () => pozornica.value?.clientWidth || window.innerWidth;
 const prikaziUi = () => {
   uiVidljiv.value = true;
   clearTimeout(skrivac);
+  // kod videa traka i strelice ostaju (dodir na video upravlja samim videom, ne trakom)
+  if (trenutna.value?.t === 'video') return;
   skrivac = setTimeout(() => { uiVidljiv.value = false; }, 3500);
 };
 
@@ -134,7 +161,7 @@ let pinch = null;
 let zadnjiTap = { t: 0, x: 0, y: 0 };
 
 const naDolje = (e) => {
-  if (e.target.closest('button')) return;
+  if (e.target.closest('button, video')) return;
   pozornica.value.setPointerCapture?.(e.pointerId);
   tocke.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (tocke.size === 2) {
@@ -259,7 +286,7 @@ const predUcitaj = () => {
   }
 };
 
-watch(index, () => { trebaSusjede(); predUcitaj(); prikaziUi(); }, { immediate: true });
+watch(index, () => { trebaSusjede(); predUcitaj(); prikaziUi(); pripremiVideo(); }, { immediate: true });
 watch(() => props.urlovi, predUcitaj, { deep: true });
 
 onMounted(() => {
@@ -490,4 +517,42 @@ onBeforeUnmount(() => {
     transform: rotate(360deg);
   }
 }
+
+.video-okvir {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 0 24px;
+}
+.video {
+  max-width: 100%;
+  max-height: 100%;
+  background: #000;
+  outline: none;
+}
+.video-greska {
+  margin: 12px 16px 0;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 0.9rem;
+  text-align: center;
+}
+.video-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 72px;
+  height: 72px;
+  margin: -36px 0 0 -36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  pointer-events: none;
+}
+.video-play svg { width: 34px; height: 34px; fill: currentColor; stroke: none; margin-left: 4px; }
 </style>

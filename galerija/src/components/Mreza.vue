@@ -14,7 +14,7 @@
         :style="{ width: `${x.w}px`, backgroundColor: x.s.c || '#1d1d21', '--kasni': `${Math.min(k, 6) * 40}ms` }"
         role="button"
         tabindex="0"
-        :aria-label="`Fotografija ${x.s.n}`"
+        :aria-label="`${x.s.t === 'video' ? 'Video' : 'Fotografija'} ${x.s.n}`"
         @click="klik(x.s.i, $event)"
         @keydown.enter.prevent="klik(x.s.i, $event)"
         @keydown.space.prevent="klik(x.s.i, $event)"
@@ -35,6 +35,7 @@
           @error="$emit('greska-slike', x.s.i)"
         />
         <span class="sjena"></span>
+        <span v-if="x.s.t === 'video'" class="video-oznaka"><Ikona ime="play" />{{ trajanjeTekst(x.s.v) }}</span>
 
         <button
           type="button"
@@ -68,6 +69,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue';
 import Ikona from './Ikona.vue';
+import { trajanjeTekst } from '../trajanje.js';
 
 const props = defineProps({
   stavke: { type: Array, required: true },
@@ -406,4 +408,23 @@ onBeforeUnmount(() => {
     bottom: 5px;
   }
 }
+
+.video-oznaka {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px 3px 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.video-oznaka svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 </style>

@@ -7,7 +7,8 @@ export const SREDNJA_PX = 2048;
 export const MALA_PX = 480;
 export const RAW_EXT = ['cr2', 'cr3', 'nef', 'arw', 'dng', 'orf', 'rw2', 'raf', 'srw', 'pef'];
 export const SLIKA_EXT = ['jpg', 'jpeg', 'png', 'webp', 'heic', 'heif', 'tif', 'tiff'];
-export const SVE_EXT = [...SLIKA_EXT, ...RAW_EXT];
+export const VIDEO_EXT = ['mp4', 'mov', 'm4v', 'webm'];
+export const SVE_EXT = [...SLIKA_EXT, ...RAW_EXT, ...VIDEO_EXT];
 export const ACCEPT = SVE_EXT.map((e) => `.${e}`).join(',');
 
 export const ekstenzija = (ime) => {
@@ -15,6 +16,7 @@ export const ekstenzija = (ime) => {
   return m ? m[1].toLowerCase() : '';
 };
 export const jeRaw = (ext) => RAW_EXT.includes(ext);
+export const jeVideo = (ext) => VIDEO_EXT.includes(ext);
 export const podrzanaDatoteka = (ime) => SVE_EXT.includes(ekstenzija(ime));
 
 // ---------- RAW: izvuci najveći ugrađeni JPEG pregled (većina RAW formata ga sadrži)
@@ -167,3 +169,84 @@ export async function pripremiFotku(file) {
     bitmap.close?.();
   }
 }
+
+// ---------- video: original ide netaknut, a iz videa se izvuče sličica (poster) za mrežu i prikaz
+
+const cekajDogadaj = (el, ime, ms) => new Promise((resolve, reject) => {
+  const t = setTimeout(() => { ocisti(); reject(new Error('isteklo')); }, ms);
+  const ok = () => { ocisti(); resolve(); };
+  const greska = () => { ocisti(); reject(new Error('greska')); };
+  const ocisti = () => { clearTimeout(t); el.removeEventListener(ime, ok); el.removeEventListener('error', greska); };
+  el.addEventListener(ime, ok, { once: true });
+  el.addEventListener('error', greska, { once: true });
+});
+
+// tamna sličica s ▶ kad preglednik ne može dekodirati video (npr. HEVC .mov u Chromeu na Windowsu)
+function zamjenskiPoster(w, h) {
+  const omjer = Math.min(1, 1280 / Math.max(w, h));
+  const c = platno(Math.round(w * omjer), Math.round(h * omjer));
+  const g = c.getContext('2d');
+  g.fillStyle = '#1c1c22';
+  g.fillRect(0, 0, c.width, c.height);
+  const r = Math.min(c.width, c.height) * 0.12;
+  g.fillStyle = 'rgba(255,255,255,0.85)';
+  g.beginPath();
+  g.moveTo(c.width / 2 - r * 0.6, c.height / 2 - r);
+  g.lineTo(c.width / 2 + r, c.height / 2);
+  g.lineTo(c.width / 2 - r * 0.6, c.height / 2 + r);
+  g.closePath();
+  g.fill();
+  return c;
+}
+
+export async function pripremiVideo(file) {
+  const ext = ekstenzija(file.name);
+  const url = URL.createObjectURL(file);
+  const v = document.createElement('video');
+  v.muted = true;
+  v.playsInline = true;
+  v.preload = 'auto';
+  v.src = url;
+  let trajanje = 0;
+  let w = 0;
+  let h = 0;
+  let izvor = null;
+  let upozorenje = '';
+  try {
+    try {
+      await cekajDogadaj(v, 'loadedmetadata', 20000);
+      trajanje = Number.isFinite(v.duration) ? v.duration : 0;
+      w = v.videoWidth;
+      h = v.videoHeight;
+    } catch { /* preglednik ne zna ni zaglavlje */ }
+    if (w && h) {
+      try {
+        v.currentTime = Math.min(1, trajanje ? trajanje * 0.1 : 0);
+        await cekajDogadaj(v, 'seeked', 15000);
+        if (v.readyState < 2) await cekajDogadaj(v, 'loadeddata', 8000);
+        const c = platno(w, h);
+        c.getContext('2d').drawImage(v, 0, 0, w, h);
+        izvor = c;
+      } catch { /* slika se ne može izvući */ }
+    }
+    if (!izvor) {
+      upozorenje = 'Ovaj preglednik ne može pustiti video (vjerojatno HEVC). Klijenti ga možda neće moći gledati u pregledniku; izvezi ga kao MP4 (H.264).';
+      if (!w || !h) { w = 1920; h = 1080; }
+      izvor = zamjenskiPoster(w, h);
+    }
+    const bitmap = await createImageBitmap(izvor);
+    try {
+      const [srednja, mala] = await Promise.all([smanji(bitmap, SREDNJA_PX, 0.82), smanji(bitmap, MALA_PX, 0.74)]);
+      const snimljeno = file.lastModified ? new Date(file.lastModified).toISOString().slice(0, 19) : '';
+      return { ext, video: true, srednja, mala, w, h, boja: prosjecnaBoja(bitmap), snimljeno, trajanje, upozorenje };
+    } finally {
+      bitmap.close?.();
+    }
+  } finally {
+    v.removeAttribute('src');
+    v.load();
+    URL.revokeObjectURL(url);
+  }
+}
+
+export const pripremiDatoteku = (file) => (jeVideo(ekstenzija(file.name)) ? pripremiVideo(file) : pripremiFotku(file));

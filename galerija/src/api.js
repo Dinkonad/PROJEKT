@@ -67,5 +67,6 @@ export async function ucitajGaleriju(token, ref, naSporo) {
 
 export const posaljiPin = (token, pin) => zovi(`/javno/g/${token}/pin`, { metoda: 'POST', tijelo: { pin }, token });
 export const dohvatiSlike = (token, ids, v) => zovi(`/javno/g/${token}/slike`, { metoda: 'POST', tijelo: { ids, v }, token });
+export const dohvatiVideo = (token, id) => zovi(`/javno/g/${token}/video`, { metoda: 'POST', tijelo: { id }, token });
 export const dohvatiPreuzimanje = (token, id) => zovi(`/javno/g/${token}/preuzmi`, { metoda: 'POST', tijelo: { id }, token });
 export const zatraziZip = (token, ids) => zovi(`/javno/g/${token}/zip`, { metoda: 'POST', tijelo: { ids }, token, timeoutMs: 60000 });

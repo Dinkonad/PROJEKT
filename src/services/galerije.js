@@ -1,7 +1,7 @@
 // Galerije za klijente: poziva backend (s prijavom vlasnika) i šalje fotke IZRAVNO u privatni R2.
 // Fotke nikad ne prolaze kroz backend: backend samo izda privremenu dozvolu za upload.
 import { auth } from './firebase.js';
-import { pripremiFotku, ekstenzija } from '@/utils/slike.js';
+import { pripremiDatoteku, ekstenzija } from '@/utils/slike.js';
 
 export const BACKEND_URL = (import.meta.env.VITE_GARMIN_BACKEND_URL || '').replace(/\/+$/, '');
 export const GALERIJA_URL = (import.meta.env.VITE_GALERIJA_URL || '').replace(/\/+$/, '');
@@ -60,7 +60,7 @@ export function posaljiUR2(url, tijelo, tip, naNapredak) {
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open('PUT', url);
-    x.setRequestHeader('Content-Type', tip);
+    if (tip) x.setRequestHeader('Content-Type', tip);
     x.upload.onprogress = (e) => { if (e.lengthComputable && naNapredak) naNapredak(e.loaded / e.total); };
     x.onload = () => (x.status >= 200 && x.status < 300 ? resolve() : reject(new Error(`Pohrana je odbila datoteku (${x.status}). Provjeri CORS postavke R2 bucketa.`)));
     x.onerror = () => reject(new Error('Upload nije uspio (mreža ili CORS postavke R2 bucketa).'));
@@ -103,24 +103,42 @@ export async function uploadajFotke(gid, datoteke, stanja, { paralelno = 3, prek
     const st = stanja[i];
     try {
       st.stanje = 'priprema';
-      const p = await pripremiFotku(file);
+      const p = await pripremiDatoteku(file);
+      if (p.upozorenje) st.upozorenje = p.upozorenje;
       if (prekid?.zaustavi) throw new Error('Prekinuto.');
       st.stanje = 'salje';
       const odgovor = await saPonavljanjem(() => post(`/galerije/${gid}/upload-url`, { datoteke: [{ ime: file.name, ext: p.ext, velicina: file.size }] }));
       const d = odgovor.datoteke[0];
       const dijelovi = [
         { w: 0.03, cilj: d.t, tijelo: p.mala },
-        { w: 0.07, cilj: d.m, tijelo: p.srednja },
-        { w: 0.9, cilj: d.o, tijelo: file }
+        { w: 0.07, cilj: d.m, tijelo: p.srednja }
       ];
+      // veliki video ide u R2 u dijelovima: ako pukne veza, ponavlja se samo taj dio
+      const mp = d.o.multipart;
+      if (mp) {
+        mp.urlovi.forEach((url, n) => {
+          const od = n * mp.dio;
+          const tijelo = file.slice(od, Math.min(file.size, od + mp.dio));
+          dijelovi.push({ w: 0.9 * (tijelo.size / file.size), cilj: { url, tip: null }, tijelo });
+        });
+      } else {
+        dijelovi.push({ w: 0.9, cilj: d.o, tijelo: file });
+      }
       let gotovo = 0;
-      for (const dio of dijelovi) {
-        await saPonavljanjem(() => posaljiUR2(dio.cilj.url, dio.tijelo, dio.cilj.tip, (f) => { st.napredak = gotovo + dio.w * f; }));
-        gotovo += dio.w;
-        st.napredak = gotovo;
+      try {
+        for (const dio of dijelovi) {
+          if (prekid?.zaustavi) throw new Error('Prekinuto.');
+          await saPonavljanjem(() => posaljiUR2(dio.cilj.url, dio.tijelo, dio.cilj.tip, (f) => { st.napredak = gotovo + dio.w * f; }), mp ? 5 : 3);
+          gotovo += dio.w;
+          st.napredak = gotovo;
+        }
+        if (mp) await saPonavljanjem(() => post(`/galerije/${gid}/multipart/zavrsi`, { id: d.id, ext: d.ext, uploadId: mp.uploadId, dijelova: mp.urlovi.length }));
+      } catch (e) {
+        if (mp) post(`/galerije/${gid}/multipart/odustani`, { id: d.id, ext: d.ext, uploadId: mp.uploadId }).catch(() => {});
+        throw e;
       }
       st.stanje = 'upis';
-      cekajUpis.push({ stanje: st, zapis: { id: d.id, ext: d.ext, ime: file.name, w: p.w, h: p.h, boja: p.boja, snimljeno: p.snimljeno } });
+      cekajUpis.push({ stanje: st, zapis: { id: d.id, ext: d.ext, ime: file.name, w: p.w, h: p.h, boja: p.boja, snimljeno: p.snimljeno, trajanje: p.trajanje } });
       if (cekajUpis.length >= 8) await upisi();
     } catch (e) {
       st.stanje = 'greska';

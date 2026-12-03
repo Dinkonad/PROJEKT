@@ -13,7 +13,7 @@
       <template v-else-if="faza === 'spremi'">
         <div class="kvacica"><Ikona ime="preuzmi" /></div>
         <h2 class="naslov">Spremi u galeriju</h2>
-        <p class="tekst">Fotografije su spremne u punoj kvaliteti. Dodirni gumb, pa u izborniku odaberi <b>Spremi slike</b> (iPhone) ili <b>Galerija</b> / <b>Fotografije</b> (Android).</p>
+        <p class="tekst">{{ imaVidea ? 'Sve je spremno' : 'Fotografije su spremne' }} u punoj kvaliteti. Dodirni gumb, pa u izborniku odaberi <b>{{ imaVidea ? 'Spremi video' : 'Spremi slike' }}</b> (iPhone) ili <b>Galerija</b> / <b>Fotografije</b> (Android).</p>
         <button type="button" class="gumb gumb-glavni velik" @click="spremi">Spremi {{ datoteke.length }} {{ rijec(datoteke.length) }}</button>
         <p v-if="dijelova > 1" class="mali">Dio {{ red + 1 }} od {{ dijelova }}{{ red + 1 < dijelova ? ': nakon spremanja slijedi sljedeći dio.' : '.' }}</p>
         <p v-if="savjet" class="mali upozorenje">{{ savjet }}</p>
@@ -22,13 +22,13 @@
       <template v-else-if="faza === 'gotovo'">
         <div class="kvacica"><Ikona ime="kvacica" /></div>
         <h2 class="naslov">Spremljeno</h2>
-        <p class="tekst">Fotografije ({{ ukupnoFotki }}) su u tvojoj galeriji.</p>
+        <p class="tekst">{{ imaVidea ? 'Spremljeno' : 'Fotografije' }} ({{ ukupnoFotki }}) {{ imaVidea ? 'je' : 'su' }} u tvojoj galeriji.</p>
         <button type="button" class="gumb gumb-glavni" @click="zatvori">Zatvori</button>
       </template>
 
       <template v-else>
         <div class="kolo" role="status" aria-label="Priprema"></div>
-        <h2 class="naslov">Pripremam fotografije</h2>
+        <h2 class="naslov">{{ imaVidea ? 'Pripremam za spremanje' : 'Pripremam fotografije' }}</h2>
         <p class="tekst">Skidam originale u punoj kvaliteti{{ dijelova > 1 ? ` (dio ${red + 1} od ${dijelova})` : '' }}. Ostavi stranicu otvorenom.</p>
         <div class="traka" role="progressbar" :aria-valuenow="Math.round(napredak * 100)" aria-valuemin="0" aria-valuemax="100">
           <div class="ispuna" :style="{ width: `${Math.max(4, napredak * 100)}%` }"></div>
@@ -64,7 +64,15 @@ const ponudiZip = ref(false);
 const datoteke = shallowRef([]);
 let zaustavljeno = false;
 
+const imaVidea = props.fotke.some((f) => f.t === 'video');
+const sviVideo = props.fotke.every((f) => f.t === 'video');
 const rijec = (n) => {
+  if (sviVideo) return n === 1 ? 'video' : 'videa';
+  if (imaVidea) {
+    if (n % 10 === 1 && n % 100 !== 11) return 'datoteku';
+    if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return 'datoteke';
+    return 'datoteka';
+  }
   if (n % 10 === 1 && n % 100 !== 11) return 'fotografiju';
   if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return 'fotografije';
   return 'fotografija';

@@ -50,13 +50,21 @@
               :aria-pressed="!samoOmiljene && aktivnaMapa === m.id"
               @click="odaberiMapu(m.id)"
             >{{ m.n }} <span class="broj">{{ brojPoMapi[m.id] || 0 }}</span></button>
+            <button
+              v-if="brojVidea && brojVidea < meta.fotke.length"
+              type="button"
+              class="filtar"
+              :class="{ aktivan: !samoOmiljene && aktivnaMapa === VIDEI }"
+              :aria-pressed="!samoOmiljene && aktivnaMapa === VIDEI"
+              @click="odaberiMapu(VIDEI)"
+            ><Ikona ime="play" class="mala-ikona ikona-puna" />Videi <span class="broj">{{ brojVidea }}</span></button>
             <button type="button" class="filtar" :class="{ aktivan: samoOmiljene }" :aria-pressed="samoOmiljene" :disabled="!omiljene.size" @click="prikaziOmiljene">
               <Ikona ime="srce" class="mala-ikona" />Omiljene <span class="broj">{{ omiljene.size }}</span>
             </button>
           </div>
           <span class="razmak"></span>
-          <button v-if="trenutnaMapa && !samoOmiljene && prikazane.length" type="button" class="filtar filtar-preuzmi" @click="preuzmiMapu">
-            <Ikona :ime="zakljucano ? 'lokot' : 'preuzmi'" class="mala-ikona" />Preuzmi<span class="samo-sirok">&nbsp;mapu</span>
+          <button v-if="(trenutnaMapa || aktivnaMapa === VIDEI) && !samoOmiljene && prikazane.length" type="button" class="filtar filtar-preuzmi" @click="preuzmiMapu">
+            <Ikona :ime="zakljucano ? 'lokot' : 'preuzmi'" class="mala-ikona" />Preuzmi<span class="samo-sirok">&nbsp;{{ aktivnaMapa === VIDEI ? 'videe' : 'mapu' }}</span>
           </button>
           <template v-else>
             <span class="savjet-odabira savjet-dodir">Drži fotografiju za odabir</span>
@@ -106,11 +114,10 @@
       :urlovi="urlovi"
       :omiljene="omiljene"
       :zakljucano="zakljucano"
-      :moze-spremi-u-fotografije="mozeDijeliDatoteke"
+      :dohvati-video="(id) => dohvatiVideo(token, id).then((o) => o.url)"
       @zatvori="otvoreniIndex = null"
       @srce="prebaciSrce"
-      @preuzmi="preuzmiJednu"
-      @spremi="spremiUFotografije"
+      @preuzmi="preuzmiIzSvjetlosnika"
       @treba-m="(ids) => zatraziSlike(ids, 'm')"
       @greska-slike="(id, v) => osvjeziUrl(id, v)"
     />
@@ -135,9 +142,9 @@ import Mreza from './components/Mreza.vue';
 import Svjetlosnik from './components/Svjetlosnik.vue';
 import SpremiUGaleriju from './components/SpremiUGaleriju.vue';
 import SpremiUMapu from './components/SpremiUMapu.vue';
-import { jeSlikaZaGaleriju, mozeSpremitiUGaleriju } from './mobilno.js';
+import { jeZaGaleriju, mozeSpremitiUGaleriju } from './mobilno.js';
 import Ikona from './components/Ikona.vue';
-import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, spremiPristup } from './api.js';
+import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, dohvatiVideo, spremiPristup } from './api.js';
 
 const marka = import.meta.env.VITE_MARKA || 'Nagy Photos';
 const zadanaPoruka = 'Ako objavljujete fotografije, molim vas da me označite na Instagramu. Puno ljudi će ih vidjeti, a ne znaju od koga su.';
@@ -259,13 +266,18 @@ const heroMeta = computed(() => {
     const d = new Date(`${meta.value.datum.slice(0, 10)}T12:00:00`);
     if (!Number.isNaN(d.getTime())) dijelovi.push(d.toLocaleDateString('hr-HR', { day: 'numeric', month: 'long', year: 'numeric' }));
   }
-  dijelovi.push(`${meta.value.brojFotki} fotografija`);
+  const videa = brojVidea.value;
+  const fotki = meta.value.brojFotki - videa;
+  if (fotki) dijelovi.push(`${fotki} fotografija`);
+  if (videa) dijelovi.push(`${videa} ${videa === 1 ? 'video' : 'videa'}`);
   return dijelovi.join('  ·  ');
 });
 const naslovnaBoja = computed(() => (meta.value.fotke.find((f) => f.i === meta.value.naslovnaId) || {}).c || '');
 const zakljucano = computed(() => meta.value?.preuzimanje === 'zakljucano');
 // ---------- mape ("Dan 1", "Finale"...)
 const mape = computed(() => meta.value?.mape || []);
+const VIDEI = '_video';   // posebni filtar "Videi" (nije prava mapa)
+const brojVidea = computed(() => (meta.value?.fotke || []).filter((f) => f.t === 'video').length);
 const trenutnaMapa = computed(() => mape.value.find((m) => m.id === aktivnaMapa.value) || null);
 const brojPoMapi = computed(() => {
   const b = {};
@@ -283,11 +295,12 @@ const grupe = computed(() => {
 const prikazane = computed(() => {
   if (samoOmiljene.value) return meta.value.fotke.filter((f) => omiljene.value.has(f.i));
   if (trenutnaMapa.value) return meta.value.fotke.filter((f) => f.a === trenutnaMapa.value.id);
+  if (aktivnaMapa.value === VIDEI) return meta.value.fotke.filter((f) => f.t === 'video');
   return grupe.value.length ? grupe.value.flatMap((g) => g.fotke) : meta.value.fotke;
 });
 // mreža u "Sve" dobije naslove mapa između fotki (svjetlosnik i odabir koriste prikazane, bez naslova)
 const stavkeMreze = computed(() => {
-  if (samoOmiljene.value || trenutnaMapa.value || grupe.value.length < 2) return prikazane.value;
+  if (samoOmiljene.value || trenutnaMapa.value || aktivnaMapa.value === VIDEI || grupe.value.length < 2) return prikazane.value;
   return grupe.value.flatMap((g) => [{ odjeljak: g.naslov, broj: g.fotke.length, i: `_${g.id}` }, ...g.fotke]);
 });
 
@@ -310,11 +323,6 @@ const prikaziOmiljene = () => {
   ocistiOdabir();
   postaviAdresu();
 };
-const mozeDijeliDatoteke = computed(() => {
-  try {
-    return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.jpg', { type: 'image/jpeg' })] }));
-  } catch { return false; }
-});
 
 const idiNaFotke = () => fotkeOdjeljak.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -391,33 +399,18 @@ const preuzmiJednu = async (id) => {
   }
 };
 
-// iPhone/Android: izbornik za dijeljenje nudi "Spremi sliku" i fotka završi u Fotografijama
-const spremiUFotografije = async (id) => {
+// Otvorena fotka: na mobitelu ide u galeriju (Fotografije) kao i kod odabira, na računalu kao datoteka
+const preuzmiIzSvjetlosnika = (id) => {
   if (!provjeriDozvoluPreuzimanja()) return;
   const f = meta.value.fotke.find((x) => x.i === id);
-  try {
-    javi('Priprema fotografije...');
-    const o = await dohvatiPreuzimanje(token, id);
-    const odgovor = await fetch(o.url, { referrerPolicy: 'no-referrer', credentials: 'omit' });
-    if (!odgovor.ok) throw new Error('nije dostupno');
-    const blob = await odgovor.blob();
-    const datoteka = new File([blob], f?.n || `${id}.jpg`, { type: blob.type || 'image/jpeg' });
-    if (navigator.canShare && navigator.canShare({ files: [datoteka] })) {
-      await navigator.share({ files: [datoteka] });
-      poruka.value = '';
-    } else {
-      throw new Error('dijeljenje nije dostupno');
-    }
-  } catch (e) {
-    if (e && e.name === 'AbortError') { poruka.value = ''; return; }
-    javi('Spremanje u Fotografije nije uspjelo. Koristi gumb za preuzimanje.');
-  }
+  if (f && zaGaleriju([f])) { spremanje.value = { fotke: [f] }; return; }
+  preuzmiJednu(id);
 };
 
 // Mobitel: obične slike (do 60 odjednom) idu izravno u galeriju preko izbornika za dijeljenje
 const MAX_U_GALERIJU = 300;
 const zaGaleriju = (fotke) => (
-  fotke.length > 0 && fotke.length <= MAX_U_GALERIJU && fotke.every(jeSlikaZaGaleriju) && mozeSpremitiUGaleriju()
+  fotke.length > 0 && fotke.length <= MAX_U_GALERIJU && fotke.every(jeZaGaleriju) && mozeSpremitiUGaleriju()
 );
 
 // Nigdje se više ne slaže ZIP: ni na serveru ni u pregledniku. Fotke idu u galeriju mobitela, u odabranu mapu
@@ -873,4 +866,6 @@ onBeforeUnmount(() => {
     display: none;
   }
 }
+
+.ikona-puna { fill: currentColor; stroke: none; }
 </style>
