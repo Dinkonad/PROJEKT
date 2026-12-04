@@ -205,10 +205,38 @@ const prihvati = (o) => {
   const izLinka = (o.mape || []).some((m) => m.id === mapaIzLinka);
   if (izLinka) aktivnaMapa.value = mapaIzLinka;
   postaviAdresu();   // ?k=ime se ne kopira dalje, ?mapa= ostaje
-  // link na mapu: odmah na fotke (bez glatkog pomicanja, koje prekine slaganje mreže)
-  if (izLinka) setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 300);
+  // osvježavanje stranice: vrati na mjesto gdje je bio; inače link na mapu ide odmah na fotke
+  // (bez glatkog pomicanja, koje prekine slaganje mreže)
+  if (!vratiPomak() && izLinka) setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 300);
   document.title = `${o.naziv} · ${marka}`;
   zatraziNaslovniceMapa();
+};
+
+// ---------- mjesto na stranici kod osvježavanja (preglednik ga sam ne vrati jer se galerija učitava naknadno)
+const kljucPomaka = () => `g-pomak:${location.pathname}${location.search}`;
+let pomakOkvir = 0;
+const zapamtiPomak = () => {
+  if (pomakOkvir) return;
+  pomakOkvir = requestAnimationFrame(() => {
+    pomakOkvir = 0;
+    if (stanje.value !== 'spremno') return;
+    try { sessionStorage.setItem(kljucPomaka(), String(Math.round(window.scrollY))); } catch { /* ništa */ }
+  });
+};
+const vratiPomak = () => {
+  let cilj = 0;
+  try { cilj = Number(sessionStorage.getItem(kljucPomaka())) || 0; } catch { /* ništa */ }
+  if (cilj < 50) return false;
+  let pokusaja = 0;
+  // mreža se slaže tek nakon učitavanja: čekaj da stranica bude dovoljno duga
+  const probaj = () => {
+    pokusaja += 1;
+    const dovoljno = document.documentElement.scrollHeight >= cilj + window.innerHeight - 4;
+    if (dovoljno || pokusaja >= 20) window.scrollTo({ top: cilj, behavior: 'instant' });
+    else setTimeout(probaj, 100);
+  };
+  setTimeout(probaj, 60);
+  return true;
 };
 
 const provjeriPin = async (pin) => {
@@ -562,6 +590,8 @@ const postaviPromatraca = () => {
 onMounted(async () => {
   window.addEventListener('keydown', tipkaOdabira);
   window.addEventListener('popstate', naPovijest);
+  window.addEventListener('scroll', zapamtiPomak, { passive: true });
+  try { history.scrollRestoration = 'manual'; } catch { /* ništa */ }
   await pokreni();
   setTimeout(postaviPromatraca, 50);
   // jednom na dodirnom uređaju: kratka uputa kako se odabire više fotografija
@@ -576,6 +606,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', tipkaOdabira);
   window.removeEventListener('popstate', naPovijest);
+  window.removeEventListener('scroll', zapamtiPomak);
   promatracAlatne?.disconnect();
   clearTimeout(porukaTimer);
   clearTimeout(odgoda);

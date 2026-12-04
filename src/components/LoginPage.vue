@@ -74,13 +74,14 @@
 
 <script setup>
 import { ref, watch, onMounted } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { signInWithCustomToken } from 'firebase/auth';
 import { useAuth } from '../store/auth';
 import { auth } from '../services/firebase';
 import { jePodrzano, prijaviSeFaceIdom } from '../services/webauthn';
 
 const router = useRouter();
+const route = useRoute();
 const { state, login, loginWithGoogle } = useAuth();
 
 const jeMobilniUredaj = () => window.matchMedia('(max-width: 768px)').matches;
@@ -94,7 +95,10 @@ const prikaziLozinku = ref(false);
 const greškaPrijave = ref('');
 
 watch(() => state.isLoggedIn, (prijavljen) => {
-  if (prijavljen) router.push('/admin');
+  if (!prijavljen) return;
+  // vrati na stranicu s koje je poslan na prijavu (samo unutar /admin)
+  const natrag = typeof route.query.natrag === 'string' && /^\/admin(\/|$|\?)/.test(route.query.natrag) ? route.query.natrag : '/admin';
+  router.replace(natrag);
 }, { immediate: true });
 
 // netko tko nije vlasnik se pokušao prijaviti (odmah je odjavljen)

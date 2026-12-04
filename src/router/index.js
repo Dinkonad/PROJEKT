@@ -138,21 +138,25 @@ const router = createRouter({
 });
 
 let currentUser = null;
+// Kod osvježavanja Firebase tek za trenutak vrati prijavu. Dok to ne stigne, router čeka
+// (inače bi te poslao na prijavu, a prijava dalje na /admin, pa bi izgubio stranicu na kojoj si bio).
+let javiPrijavu;
+const prijavaSpremna = new Promise((resolve) => { javiPrijavu = resolve; });
 onAuthStateChanged(getAuth(), (user) => {
   currentUser = user;
+  javiPrijavu();
 });
 
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to) => {
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth);
   const requiresAdmin = to.matched.some(record => record.meta.requiresAdmin);
+  if (requiresAuth || requiresAdmin) await prijavaSpremna;
 
-  if (requiresAuth && !currentUser) {
-    next('/login');
-  } else if (requiresAdmin && currentUser && !jeVlasnik(currentUser)) {
-    next('/login');
-  } else {
-    next();
+  if ((requiresAuth && !currentUser) || (requiresAdmin && currentUser && !jeVlasnik(currentUser))) {
+    // nakon prijave vrati na stranicu koju je htio otvoriti
+    return { path: '/login', query: to.fullPath !== '/admin' ? { natrag: to.fullPath } : {} };
   }
+  return true;
 });
 
 // naslov kartice u pregledniku i u povijesti: "Prihodi · Nagy Photos"
