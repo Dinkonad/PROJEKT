@@ -88,7 +88,7 @@ const props = defineProps({
   zakljucano: { type: Boolean, default: false },
   dohvatiVideo: { type: Function, default: null },
 });
-const emit = defineEmits(['zatvori', 'srce', 'preuzmi', 'treba-m', 'greska-slike']);
+const emit = defineEmits(['zatvori', 'srce', 'preuzmi', 'treba-m', 'greska-slike', 'pogled']);
 
 const okvir = ref(null);
 const pozornica = ref(null);
@@ -286,7 +286,16 @@ const predUcitaj = () => {
   }
 };
 
-watch(index, () => { trebaSusjede(); predUcitaj(); prikaziUi(); pripremiVideo(); }, { immediate: true });
+// fotka gledana barem 1,5 s preko cijelog ekrana = pregled (za "najgledanije fotke"); brzo listanje se ne broji
+let pogledTimer = null;
+const zakaziPogled = () => {
+  clearTimeout(pogledTimer);
+  const id = trenutna.value?.i;
+  if (id) pogledTimer = setTimeout(() => emit('pogled', id), 1500);
+};
+onBeforeUnmount(() => clearTimeout(pogledTimer));
+
+watch(index, () => { trebaSusjede(); predUcitaj(); prikaziUi(); pripremiVideo(); zakaziPogled(); }, { immediate: true });
 watch(() => props.urlovi, predUcitaj, { deep: true });
 
 onMounted(() => {

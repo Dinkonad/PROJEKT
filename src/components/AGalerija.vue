@@ -115,32 +115,59 @@
           </template>
         </div>
 
-        <!-- MAPE -->
-        <div class="mape-traka" role="group" aria-label="Mape">
-          <button type="button" class="mapa-chip" :class="{ aktivna: aktivnaMapa === 'sve' }" :aria-pressed="aktivnaMapa === 'sve'" @click="odaberiMapu('sve')">
-            Sve <span class="mapa-broj">{{ fotke.length }}</span>
-          </button>
+        <!-- MAPE: kao mape na računalu (ikone; klik ulazi u mapu) -->
+        <div v-if="trenutnaMapa" class="mapa-put">
+          <button type="button" class="gumb-sekundarni gumb-mali" @click="odaberiMapu('sve')"><span class="material-icons" aria-hidden="true">arrow_back</span>Sve mape</button>
+          <span class="mapa-put-naziv"><span class="material-icons" aria-hidden="true">{{ trenutnaMapa.s ? 'folder_off' : 'folder_open' }}</span>{{ trenutnaMapa.n }} <span class="mapa-broj">{{ brojUMapi[trenutnaMapa.id] || 0 }}</span></span>
+        </div>
+
+        <div v-else class="mape-mreza" :class="{ prazno: !mape.length }">
           <button
             v-for="m in mape"
             :key="m.id"
             type="button"
-            class="mapa-chip"
-            :class="{ aktivna: aktivnaMapa === m.id, skrivena: m.s }"
-            :aria-pressed="aktivnaMapa === m.id"
+            class="mapa-kartica"
+            :class="{ skrivena: m.s }"
+            :aria-label="`Otvori mapu ${m.n}${m.s ? ' (skrivena)' : ''}`"
             @click="odaberiMapu(m.id)"
           >
-            <span v-if="m.s" class="material-icons" aria-label="skrivena">visibility_off</span>{{ m.n }} <span class="mapa-broj">{{ brojUMapi[m.id] || 0 }}</span>
+            <span class="mapa-oblik">
+              <span class="mapa-jezicak" aria-hidden="true"></span>
+              <span class="mapa-tijelo" :class="'n' + Math.min(naslovniceMape[m.id].length, 3)">
+                <span v-for="(f, k) in naslovniceMape[m.id]" :key="f.i" class="mapa-slika" :class="'s' + k" :style="{ backgroundColor: f.c || 'var(--bg-card-muted)' }">
+                  <img v-if="urlovi[f.i]" :src="urlovi[f.i]" alt="" loading="lazy" decoding="async" />
+                </span>
+                <span v-if="!naslovniceMape[m.id].length" class="mapa-prazna material-icons" aria-hidden="true">folder</span>
+              </span>
+              <span v-if="m.s" class="mapa-skrivena-oznaka"><span class="material-icons" aria-hidden="true">visibility_off</span>Skrivena</span>
+            </span>
+            <span class="mapa-ime">{{ m.n }}</span>
+            <span class="mapa-opis">{{ opisMape(m.id) }}</span>
           </button>
-          <button v-if="mape.length && brojUMapi['']" type="button" class="mapa-chip" :class="{ aktivna: aktivnaMapa === 'bez' }" :aria-pressed="aktivnaMapa === 'bez'" @click="odaberiMapu('bez')">
-            Bez mape <span class="mapa-broj">{{ brojUMapi[''] }}</span>
-          </button>
-          <form v-if="novaMapaOtvorena" class="nova-mapa" @submit.prevent="dodajMapu">
-            <input ref="novaMapaUnos" v-model="novaMapaNaziv" class="unos unos-mali" type="text" maxlength="60" placeholder="npr. Dan 1" aria-label="Naziv nove mape" @keydown.esc="novaMapaOtvorena = false" />
-            <button type="submit" class="gumb-primarni gumb-mali" :disabled="!novaMapaNaziv.trim() || spremaMape">Dodaj</button>
-            <button type="button" class="ikona-gumb ikona-mala" aria-label="Odustani" @click="novaMapaOtvorena = false"><span class="material-icons" aria-hidden="true">close</span></button>
+
+          <form v-if="novaMapaOtvorena" class="mapa-kartica mapa-nova-forma" @submit.prevent="dodajMapu">
+            <span class="mapa-oblik">
+              <span class="mapa-jezicak" aria-hidden="true"></span>
+              <span class="mapa-tijelo mapa-tijelo-nova">
+                <input ref="novaMapaUnos" v-model="novaMapaNaziv" class="unos unos-mali" type="text" maxlength="60" placeholder="npr. Dan 1" aria-label="Naziv nove mape" @keydown.esc="novaMapaOtvorena = false" />
+                <span class="mapa-nova-gumbi">
+                  <button type="submit" class="gumb-primarni gumb-mali" :disabled="!novaMapaNaziv.trim() || spremaMape">Dodaj</button>
+                  <button type="button" class="gumb-tekst" @click="novaMapaOtvorena = false">Odustani</button>
+                </span>
+              </span>
+            </span>
           </form>
-          <button v-else type="button" class="mapa-chip mapa-nova" @click="otvoriNovuMapu"><span class="material-icons" aria-hidden="true">create_new_folder</span>Nova mapa</button>
+          <button v-else type="button" class="mapa-kartica mapa-dodaj" @click="otvoriNovuMapu">
+            <span class="mapa-oblik">
+              <span class="mapa-jezicak" aria-hidden="true"></span>
+              <span class="mapa-tijelo"><span class="mapa-prazna material-icons" aria-hidden="true">create_new_folder</span></span>
+            </span>
+            <span class="mapa-ime">Nova mapa</span>
+            <span class="mapa-opis">npr. Dan 1, Finale</span>
+          </button>
         </div>
+
+        <h3 v-if="!trenutnaMapa && mape.length && prikazaneFotke.length" class="bez-mape-naslov">Bez mape <span class="mapa-broj">{{ prikazaneFotke.length }}</span></h3>
 
         <div v-if="trenutnaMapa" class="mapa-alati">
           <form v-if="preimenuje" class="nova-mapa" @submit.prevent="preimenujMapu">
@@ -149,7 +176,6 @@
             <button type="button" class="gumb-tekst" @click="preimenuje = false">Odustani</button>
           </form>
           <template v-else>
-            <strong class="mapa-naziv"><span class="material-icons" aria-hidden="true">folder</span>{{ trenutnaMapa.n }}</strong>
             <button type="button" class="gumb-tekst" @click="zapocniPreimenovanje"><span class="material-icons" aria-hidden="true">edit</span>Preimenuj</button>
             <button type="button" class="gumb-tekst" :disabled="spremaMape" @click="prebaciSkrivenost">
               <span class="material-icons" aria-hidden="true">{{ trenutnaMapa.s ? 'visibility' : 'visibility_off' }}</span>{{ trenutnaMapa.s ? 'Prikaži klijentu' : 'Sakrij od klijenta' }}
@@ -167,7 +193,7 @@
 
         <p v-if="greskaFotki" class="mali mali-greska">{{ greskaFotki }}</p>
         <p v-else-if="!fotke.length" class="mali">Još nema fotki.</p>
-        <p v-else-if="!prikazaneFotke.length" class="mali">U ovoj mapi još nema fotki. Uploadaj ih (gore odaberi mapu) ili premjesti postojeće.</p>
+        <p v-else-if="trenutnaMapa && !prikazaneFotke.length" class="mali">U ovoj mapi još nema fotki. Uploadaj ih gore (idu u mapu koju gledaš) ili premjesti postojeće.</p>
 
         <div v-if="odabrane.length" class="alati-odabira">
           <strong>{{ odabrane.length }} odabrano</strong>
@@ -197,7 +223,11 @@
             <span v-if="g.naslovnaId === f.i" class="fotka-naslovna"><span class="material-icons" aria-hidden="true">star</span>Naslovna</span>
             <span v-if="f.t === 'raw'" class="fotka-raw">RAW</span>
             <span v-if="f.t === 'video'" class="fotka-raw fotka-video"><span class="material-icons" aria-hidden="true">play_arrow</span>{{ trajanjeTekst(f.v) }}</span>
-            <span v-if="g.fotkaPreuzimanja && g.fotkaPreuzimanja[f.i]" class="fotka-preuzimanja"><span class="material-icons" aria-hidden="true">download</span>{{ g.fotkaPreuzimanja[f.i] }}</span>
+            <span v-if="srcaFotke(f.i) || pregledaFotke(f.i) || preuzetaFotka(f.i)" class="fotka-preuzimanja" :title="`${srcaFotke(f.i)} srca, ${pregledaFotke(f.i)} pregleda, ${preuzetaFotka(f.i)} preuzimanja`">
+              <template v-if="srcaFotke(f.i)"><span class="material-icons fotka-srce" aria-hidden="true">favorite</span>{{ srcaFotke(f.i) }}</template>
+              <template v-if="pregledaFotke(f.i)"><span class="material-icons" :class="{ 'fotka-ikona-razmak': srcaFotke(f.i) }" aria-hidden="true">visibility</span>{{ pregledaFotke(f.i) }}</template>
+              <template v-if="preuzetaFotka(f.i)"><span class="material-icons fotka-ikona-razmak" aria-hidden="true">download</span>{{ preuzetaFotka(f.i) }}</template>
+            </span>
           </button>
         </div>
       </section>
@@ -243,8 +273,31 @@
           <div class="brojka"><strong>{{ stat.pregleda }}</strong><span>pregleda</span></div>
           <div class="brojka"><strong>{{ stat.jedinstvenih }}</strong><span>jedinstvenih posjetitelja</span></div>
           <div class="brojka"><strong>{{ stat.preuzimanja }}</strong><span>preuzetih fotki</span></div>
-          <div class="brojka"><strong>{{ stat.zipova }}</strong><span>ZIP preuzimanja</span></div>
+          <div class="brojka"><strong>{{ stat.pregledaFotki || 0 }}</strong><span>otvorenih fotki</span></div>
+          <div class="brojka"><strong>{{ Math.max(0, stat.srca || 0) }}</strong><span>srca (omiljene)</span></div>
         </div>
+
+        <template v-for="popis in topPopisi" :key="popis.kljuc">
+          <template v-if="popis.stavke.length">
+            <h3 class="stat-podnaslov"><span class="material-icons" :class="{ 'fotka-srce': popis.kljuc === 'srca' }" aria-hidden="true">{{ popis.ikona }}</span>{{ popis.naslov }}</h3>
+            <ol class="najgledanije">
+              <li v-for="(x, k) in popis.stavke" :key="x.f.i" :title="x.f.n">
+                <span class="najgledanije-slika" :style="{ backgroundColor: x.f.c || 'var(--bg-card-muted)' }">
+                  <img v-if="urlovi[x.f.i]" :src="urlovi[x.f.i]" :alt="x.f.n" loading="lazy" decoding="async" />
+                  <span class="najgledanije-mjesto">{{ k + 1 }}</span>
+                  <span v-if="x.f.t === 'video'" class="material-icons najgledanije-video" aria-label="video">play_circle</span>
+                </span>
+                <span class="najgledanije-broj">
+                  <template v-if="srcaFotke(x.f.i)"><span class="material-icons fotka-srce" aria-hidden="true">favorite</span>{{ srcaFotke(x.f.i) }}&nbsp;</template>
+                  <template v-if="pregledaFotke(x.f.i)"><span class="material-icons" aria-hidden="true">visibility</span>{{ pregledaFotke(x.f.i) }}&nbsp;</template>
+                  <template v-if="preuzetaFotka(x.f.i)"><span class="material-icons" aria-hidden="true">download</span>{{ preuzetaFotka(x.f.i) }}</template>
+                </span>
+                <span class="najgledanije-mapa">{{ x.f.n }} · {{ nazivMape(x.f.a) }}</span>
+              </li>
+            </ol>
+            <p class="mali">{{ popis.napomena }}</p>
+          </template>
+        </template>
         <p class="mali">Zadnji pregled: {{ vrijeme(stat.zadnjiPregled) }} · zadnje preuzimanje: {{ vrijeme(stat.zadnjePreuzimanje) }}</p>
         <p class="mali">Uređaji: mobitel {{ stat.uredaji?.mobitel || 0 }}, računalo {{ stat.uredaji?.racunalo || 0 }}</p>
         <table v-if="refovi.length" class="tablica">
@@ -398,6 +451,18 @@ let prviPut = true;
 const link = computed(() => (g.value?.token ? linkGalerije(g.value.token) : ''));
 const refLink = computed(() => (g.value?.token ? linkGalerije(g.value.token, refIme.value) : ''));
 const stat = computed(() => ({ pregleda: 0, jedinstvenih: 0, preuzimanja: 0, zipova: 0, ...(g.value?.statistika || {}) }));
+const pregledaFotke = (id) => (g.value?.fotkaPregleda || {})[id] || 0;
+const preuzetaFotka = (id) => (g.value?.fotkaPreuzimanja || {})[id] || 0;
+const nazivMape = (id) => mape.value.find((m) => m.id === id)?.n || 'Bez mape';
+const srcaFotke = (id) => Math.max(0, (g.value?.fotkaSrca || {})[id] || 0);
+// top 12 po brojaču (samo fotke koje još postoje)
+const top12 = (brojac) => fotke.value.map((f) => ({ f, n: brojac(f.i) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n).slice(0, 12);
+const topPopisi = computed(() => [
+  { kljuc: 'srca', naslov: 'Najviše srca', ikona: 'favorite', stavke: top12(srcaFotke),
+    napomena: 'Koliko je ljudi fotku stavilo u Omiljene (srce). Dobar izbor za objavu. Svaki posjetitelj se broji jednom, bez imena.' },
+  { kljuc: 'pregledi', naslov: 'Najgledanije fotke', ikona: 'visibility', stavke: top12(pregledaFotke),
+    napomena: 'Fotka se broji kad je klijent otvori preko cijelog ekrana i gleda barem 1,5 s. Isti posjetitelj istu fotku broji se jednom u 6 sati.' }
+]);
 const refovi = computed(() => Object.entries(stat.value.refovi || {}).sort((a, b) => b[1] - a[1]));
 const velicinaTekst = computed(() => {
   const b = g.value?.velicinaUkupno || 0;
@@ -531,10 +596,32 @@ const brojUMapi = computed(() => {
   fotke.value.forEach((f) => { const k = f.a || ''; b[k] = (b[k] || 0) + 1; });
   return b;
 });
+// na početku (s mapama) ispod ikona mapa su samo fotke bez mape; u mapi samo njene
 const prikazaneFotke = computed(() => {
-  if (aktivnaMapa.value === 'sve') return fotke.value;
-  if (aktivnaMapa.value === 'bez') return fotke.value.filter((f) => !f.a);
+  const poznate = new Set(mape.value.map((m) => m.id));
+  if (aktivnaMapa.value === 'sve') return mape.value.length ? fotke.value.filter((f) => !poznate.has(f.a)) : fotke.value;
+  if (aktivnaMapa.value === 'bez') return fotke.value.filter((f) => !poznate.has(f.a));
   return fotke.value.filter((f) => f.a === aktivnaMapa.value);
+});
+const oblikRijeci = (n, jedan, dva, pet) => {
+  if (n % 10 === 1 && n % 100 !== 11) return jedan;
+  if (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return dva;
+  return pet;
+};
+const opisMape = (id) => {
+  const u = fotke.value.filter((f) => f.a === id);
+  const videa = u.filter((f) => f.t === 'video').length;
+  const fotki = u.length - videa;
+  const d = [];
+  if (fotki || !videa) d.push(`${fotki} ${oblikRijeci(fotki, 'fotografija', 'fotografije', 'fotografija')}`);
+  if (videa) d.push(`${videa} ${videa === 1 ? 'video' : 'videa'}`);
+  return d.join(' · ');
+};
+const naslovniceMape = computed(() => {
+  const n = {};
+  mape.value.forEach((m) => { n[m.id] = []; });
+  for (const f of fotke.value) if (n[f.a] && n[f.a].length < 3) n[f.a].push(f);
+  return n;
 });
 
 const odaberiMapu = (id) => {
@@ -1118,58 +1205,9 @@ onBeforeUnmount(() => {
   min-width: 180px;
 }
 
-.mape-traka {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-3) 0 var(--space-2);
-}
-
-.mapa-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 14px;
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--text-body);
-  font-family: inherit;
-  font-size: 0.88rem;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.mapa-chip:hover {
-  border-color: var(--accent);
-}
-
-.mapa-chip.aktivna {
-  background-color: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent, #111);
-}
-
-.mapa-chip.skrivena:not(.aktivna) {
-  border-style: dashed;
-  color: var(--text-muted);
-}
-
-.mapa-chip .material-icons {
-  font-size: 16px;
-}
-
 .mapa-broj {
   opacity: 0.65;
   font-variant-numeric: tabular-nums;
-}
-
-.mapa-nova {
-  border-style: dashed;
-  color: var(--text-muted);
 }
 
 .nova-mapa {
@@ -1198,18 +1236,6 @@ onBeforeUnmount(() => {
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-small);
-}
-
-.mapa-naziv {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-heading);
-}
-
-.mapa-naziv .material-icons {
-  font-size: 20px;
-  color: var(--accent);
 }
 
 .gumb-tekst:disabled {
@@ -1510,4 +1536,223 @@ onBeforeUnmount(() => {
 .fotka-video .material-icons { font-size: 15px; }
 .popis-datoteka li:has(.upozorenje-videa) { flex-wrap: wrap; }
 .upozorenje-videa { flex-basis: 100%; font-size: 0.75rem; color: #c77d1a; white-space: normal; }
+
+/* mape kao na računalu */
+.mape-mreza {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-4) var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.mape-mreza.prazno { grid-template-columns: repeat(auto-fill, minmax(150px, 190px)); }
+
+@media (max-width: 560px) {
+  .mape-mreza { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.mapa-kartica {
+  --mapa-boja: #3d3426;
+  --mapa-svijetla: #4d4231;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mapa-oblik {
+  position: relative;
+  display: block;
+  padding-top: 11px;
+  margin-bottom: 6px;
+  transition: transform 0.2s ease;
+}
+
+.mapa-jezicak {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 18px;
+  border-radius: 9px 12px 0 0;
+  background: var(--mapa-boja);
+}
+
+.mapa-tijelo {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  gap: 3px;
+  padding: 7px;
+  overflow: hidden;
+  border-radius: 0 12px 12px 12px;
+  background: linear-gradient(180deg, var(--mapa-svijetla), var(--mapa-boja));
+  box-shadow: 0 8px 22px var(--shadow-color), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mapa-tijelo.n0, .mapa-tijelo.n1 { grid-template: 1fr / 1fr; }
+.mapa-tijelo.n2 { grid-template: 1fr / 1fr 1fr; }
+.mapa-tijelo.n3 { grid-template: 1fr 1fr / 2fr 1fr; }
+.mapa-tijelo.n3 .s0 { grid-row: 1 / 3; }
+
+.mapa-slika { position: relative; min-width: 0; min-height: 0; overflow: hidden; border-radius: 6px; }
+.mapa-slika img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.mapa-prazna {
+  align-self: center;
+  justify-self: center;
+  font-size: 38px;
+  color: var(--accent);
+  opacity: 0.7;
+}
+
+.mapa-skrivena-oznaka {
+  position: absolute;
+  top: 20px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.mapa-skrivena-oznaka .material-icons { font-size: 14px; }
+
+.mapa-kartica.skrivena .mapa-tijelo img { opacity: 0.45; filter: grayscale(0.6); }
+
+.mapa-ime {
+  font-weight: 600;
+  color: var(--text-heading);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapa-opis { font-size: 0.8rem; color: var(--text-muted); }
+
+.mapa-dodaj { --mapa-boja: transparent; --mapa-svijetla: transparent; }
+.mapa-dodaj .mapa-jezicak { border: 2px dashed var(--border-color); border-bottom: none; }
+.mapa-dodaj .mapa-tijelo { border: 2px dashed var(--border-color); box-shadow: none; }
+.mapa-dodaj .mapa-ime { color: var(--text-body-alt); }
+
+.mapa-nova-forma { cursor: default; }
+.mapa-tijelo-nova { display: flex; flex-direction: column; justify-content: center; gap: var(--space-2); padding: 12px; }
+.mapa-tijelo-nova .unos { width: 100%; }
+.mapa-nova-gumbi { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+@media (hover: hover) {
+  .mapa-kartica:not(.mapa-nova-forma):hover .mapa-oblik { transform: translateY(-3px); }
+  .mapa-kartica:not(.mapa-dodaj):not(.mapa-nova-forma):hover { --mapa-boja: #4a3f2c; --mapa-svijetla: #5c4f39; }
+  .mapa-dodaj:hover .mapa-tijelo, .mapa-dodaj:hover .mapa-jezicak { border-color: var(--accent); }
+}
+
+.mapa-kartica:focus-visible { outline: none; }
+.mapa-kartica:focus-visible .mapa-tijelo { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.mapa-put {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.mapa-put .material-icons { font-size: 18px; }
+
+.mapa-put-naziv {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.mapa-put-naziv .material-icons { font-size: 22px; color: var(--accent); }
+
+.bez-mape-naslov {
+  margin: var(--space-2) 0 var(--space-2);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.fotka-ikona-razmak { margin-left: 5px; }
+
+.stat-podnaslov {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: 1rem;
+  color: var(--text-heading);
+}
+
+.stat-podnaslov .material-icons { font-size: 20px; color: var(--accent); }
+
+.najgledanije {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.najgledanije li { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.najgledanije-slika {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.najgledanije-slika img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.najgledanije-mjesto {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.najgledanije-video { position: absolute; right: 5px; bottom: 5px; color: #fff; font-size: 20px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+
+.najgledanije-broj {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.najgledanije-broj .material-icons { font-size: 14px; color: var(--text-muted); }
+
+.najgledanije-mapa { font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.fotka-srce { color: #ff6b81 !important; }
 </style>

@@ -39,17 +39,15 @@
     <main id="fotke" ref="fotkeOdjeljak" class="fotke">
       <div class="alatna" :class="{ zalijepljena }">
         <div class="alatna-unutra">
-          <div class="filtri" role="group" aria-label="Prikaz">
-            <button type="button" class="filtar" :class="{ aktivan: !samoOmiljene && aktivnaMapa === 'sve' }" :aria-pressed="!samoOmiljene && aktivnaMapa === 'sve'" @click="odaberiMapu('sve')">Sve <span class="broj">{{ meta.fotke.length }}</span></button>
-            <button
-              v-for="m in mape"
-              :key="m.id"
-              type="button"
-              class="filtar"
-              :class="{ aktivan: !samoOmiljene && aktivnaMapa === m.id }"
-              :aria-pressed="!samoOmiljene && aktivnaMapa === m.id"
-              @click="odaberiMapu(m.id)"
-            >{{ m.n }} <span class="broj">{{ brojPoMapi[m.id] || 0 }}</span></button>
+          <div v-if="trenutnaMapa" class="put" role="navigation" aria-label="Mapa">
+            <button type="button" class="filtar natrag" @click="natragNaMape"><Ikona ime="lijevo" class="mala-ikona" />Sve mape</button>
+            <span class="put-naziv"><Ikona ime="mapa" class="mala-ikona put-ikona" /><span class="put-tekst">{{ trenutnaMapa.n }}</span> <span class="broj">{{ prikazane.length }}</span></span>
+          </div>
+          <div v-else class="filtri" role="group" aria-label="Prikaz">
+            <button type="button" class="filtar" :class="{ aktivan: !samoOmiljene && aktivnaMapa === 'sve' }" :aria-pressed="!samoOmiljene && aktivnaMapa === 'sve'" @click="odaberiMapu('sve')">
+              <template v-if="uMapama"><Ikona ime="mapa" class="mala-ikona" />Mape <span class="broj">{{ mape.length }}</span></template>
+              <template v-else>Sve <span class="broj">{{ meta.fotke.length }}</span></template>
+            </button>
             <button
               v-if="brojVidea && brojVidea < meta.fotke.length"
               type="button"
@@ -73,7 +71,11 @@
         </div>
       </div>
 
+      <Mape v-if="naPocetnoj" :kartice="karticeMapa" :urlovi="urlovi" @otvori="odaberiMapu" @vidljivo="zatraziThumbove" />
+      <h2 v-if="naPocetnoj && slobodne.length" class="ostale-naslov">Ostale fotografije <span class="broj">{{ slobodne.length }}</span></h2>
+
       <Mreza
+        v-if="!naPocetnoj || slobodne.length"
         :stavke="stavkeMreze"
         :urlovi="urlovi"
         :odabrane="odabrane"
@@ -118,6 +120,7 @@
       @zatvori="otvoreniIndex = null"
       @srce="prebaciSrce"
       @preuzmi="preuzmiIzSvjetlosnika"
+      @pogled="naPogled"
       @treba-m="(ids) => zatraziSlike(ids, 'm')"
       @greska-slike="(id, v) => osvjeziUrl(id, v)"
     />
@@ -141,10 +144,11 @@ import Hero from './components/Hero.vue';
 import Mreza from './components/Mreza.vue';
 import Svjetlosnik from './components/Svjetlosnik.vue';
 import SpremiUGaleriju from './components/SpremiUGaleriju.vue';
+import Mape from './components/Mape.vue';
 import SpremiUMapu from './components/SpremiUMapu.vue';
 import { jeZaGaleriju, mozeSpremitiUGaleriju } from './mobilno.js';
 import Ikona from './components/Ikona.vue';
-import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, dohvatiVideo, spremiPristup } from './api.js';
+import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, dohvatiVideo, zabiljeziPogled, zabiljeziSrce, spremiPristup } from './api.js';
 
 const marka = import.meta.env.VITE_MARKA || 'Nagy Photos';
 const zadanaPoruka = 'Ako objavljujete fotografije, molim vas da me označite na Instagramu. Puno ljudi će ih vidjeti, a ne znaju od koga su.';
@@ -204,6 +208,7 @@ const prihvati = (o) => {
   // link na mapu: odmah na fotke (bez glatkog pomicanja, koje prekine slaganje mreže)
   if (izLinka) setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 300);
   document.title = `${o.naziv} · ${marka}`;
+  zatraziNaslovniceMapa();
 };
 
 const provjeriPin = async (pin) => {
@@ -284,25 +289,27 @@ const brojPoMapi = computed(() => {
   meta.value.fotke.forEach((f) => { if (f.a) b[f.a] = (b[f.a] || 0) + 1; });
   return b;
 });
-// "Sve" s mapama: fotke složene po mapama (redom kako ih je fotograf posložio), ostale na kraju
-const grupe = computed(() => {
-  if (!mape.value.length) return [];
+// Mape se prikazuju kao mape na računalu: na početku ikone mapa (+ fotke bez mape), klik ulazi u mapu.
+const uMapama = computed(() => mape.value.length > 0);
+const naPocetnoj = computed(() => uMapama.value && aktivnaMapa.value === 'sve' && !samoOmiljene.value);
+const karticeMapa = computed(() => mape.value.map((m) => ({ id: m.id, n: m.n, fotke: meta.value.fotke.filter((f) => f.a === m.id) })));
+const slobodne = computed(() => {
   const poznate = new Set(mape.value.map((m) => m.id));
-  const izlaz = mape.value.map((m) => ({ id: m.id, naslov: m.n, fotke: meta.value.fotke.filter((f) => f.a === m.id) }));
-  izlaz.push({ id: '_ostalo', naslov: 'Ostale fotografije', fotke: meta.value.fotke.filter((f) => !poznate.has(f.a)) });
-  return izlaz.filter((g) => g.fotke.length);
+  return meta.value.fotke.filter((f) => !poznate.has(f.a));
 });
 const prikazane = computed(() => {
   if (samoOmiljene.value) return meta.value.fotke.filter((f) => omiljene.value.has(f.i));
   if (trenutnaMapa.value) return meta.value.fotke.filter((f) => f.a === trenutnaMapa.value.id);
   if (aktivnaMapa.value === VIDEI) return meta.value.fotke.filter((f) => f.t === 'video');
-  return grupe.value.length ? grupe.value.flatMap((g) => g.fotke) : meta.value.fotke;
+  return uMapama.value ? slobodne.value : meta.value.fotke;
 });
-// mreža u "Sve" dobije naslove mapa između fotki (svjetlosnik i odabir koriste prikazane, bez naslova)
-const stavkeMreze = computed(() => {
-  if (samoOmiljene.value || trenutnaMapa.value || aktivnaMapa.value === VIDEI || grupe.value.length < 2) return prikazane.value;
-  return grupe.value.flatMap((g) => [{ odjeljak: g.naslov, broj: g.fotke.length, i: `_${g.id}` }, ...g.fotke]);
-});
+const stavkeMreze = computed(() => prikazane.value);
+
+// naslovnice mapa (prve 3 sličice svake mape) traže se odmah
+const zatraziNaslovniceMapa = () => {
+  const ids = karticeMapa.value.flatMap((k) => k.fotke.slice(0, 3).map((f) => f.i));
+  if (ids.length) zatraziSlike(ids, 't');
+};
 
 const postaviAdresu = () => {
   const upit = trenutnaMapa.value ? `?mapa=${encodeURIComponent(trenutnaMapa.value.id)}` : '';
@@ -310,11 +317,33 @@ const postaviAdresu = () => {
 };
 
 const odaberiMapu = (id) => {
+  const ulaz = aktivnaMapa.value === 'sve' && mape.value.some((m) => m.id === id);
   samoOmiljene.value = false;
   aktivnaMapa.value = id;
   ocistiOdabir();
-  postaviAdresu();
-  if (zalijepljena.value) idiNaFotke();
+  if (ulaz) {
+    // ulazak u mapu ide u povijest preglednika: tipka/gesta "natrag" na mobitelu vraća na mape
+    try { history.pushState({ mapaUlaz: true }, '', `${location.pathname}?mapa=${encodeURIComponent(id)}`); } catch { postaviAdresu(); }
+    setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 30);
+  } else {
+    postaviAdresu();
+    if (zalijepljena.value) idiNaFotke();
+  }
+};
+
+const natragNaMape = () => {
+  if (history.state && history.state.mapaUlaz) { history.back(); return; }
+  odaberiMapu('sve');
+  setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 30);
+};
+
+const naPovijest = () => {
+  const id = new URLSearchParams(location.search).get('mapa') || '';
+  aktivnaMapa.value = mape.value.some((m) => m.id === id) ? id : 'sve';
+  samoOmiljene.value = false;
+  otvoreniIndex.value = null;
+  ocistiOdabir();
+  setTimeout(() => fotkeOdjeljak.value?.scrollIntoView({ block: 'start' }), 30);
 };
 
 const prikaziOmiljene = () => {
@@ -334,6 +363,25 @@ const citajOmiljene = () => {
     const postojece = new Set(meta.value.fotke.map((f) => f.i));
     omiljene.value = new Set(sacuvano.filter((i) => postojece.has(i)));
   } catch { omiljene.value = new Set(); }
+  posaljiNeprijavljenaSrca();
+};
+
+// Srca se javljaju fotografu (samo broj po fotki, bez imena). Pamti se što je već javljeno,
+// pa se i srca stavljena prije ove mogućnosti jednom pošalju.
+const kljucJavljenih = () => `${kljucOmiljenih}:javljeno`;
+const citajJavljena = () => { try { return new Set(JSON.parse(localStorage.getItem(kljucJavljenih()) || '[]')); } catch { return new Set(); } };
+const spremiJavljena = (s) => { try { localStorage.setItem(kljucJavljenih(), JSON.stringify([...s])); } catch { /* ništa */ } };
+const javiSrce = async (id, srce) => {
+  try {
+    await zabiljeziSrce(token, id, srce);
+    const j = citajJavljena();
+    if (srce) j.add(id); else j.delete(id);
+    spremiJavljena(j);
+  } catch { /* nije bitno za klijenta */ }
+};
+const posaljiNeprijavljenaSrca = () => {
+  const j = citajJavljena();
+  [...omiljene.value].filter((id) => !j.has(id)).slice(0, 100).forEach((id) => javiSrce(id, true));
 };
 const prebaciSrce = (id) => {
   const novi = new Set(omiljene.value);
@@ -341,6 +389,7 @@ const prebaciSrce = (id) => {
   omiljene.value = novi;
   if (!novi.size) samoOmiljene.value = false;
   try { localStorage.setItem(kljucOmiljenih, JSON.stringify([...novi])); } catch { /* ništa */ }
+  javiSrce(id, novi.has(id));
 };
 
 // ---------- odabir
@@ -375,6 +424,14 @@ const tipkaOdabira = (e) => {
 const otvoriSvjetlosnik = (id) => {
   const i = prikazane.value.findIndex((f) => f.i === id);
   if (i >= 0) otvoreniIndex.value = i;
+};
+
+// ---------- pregledi fotki (svaka se šalje jednom po posjetu; greške se ignoriraju)
+const poslaniPogledi = new Set();
+const naPogled = (id) => {
+  if (poslaniPogledi.has(id)) return;
+  poslaniPogledi.add(id);
+  zabiljeziPogled(token, id).catch(() => {});
 };
 
 // ---------- preuzimanje
@@ -504,6 +561,7 @@ const postaviPromatraca = () => {
 
 onMounted(async () => {
   window.addEventListener('keydown', tipkaOdabira);
+  window.addEventListener('popstate', naPovijest);
   await pokreni();
   setTimeout(postaviPromatraca, 50);
   // jednom na dodirnom uređaju: kratka uputa kako se odabire više fotografija
@@ -517,6 +575,7 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', tipkaOdabira);
+  window.removeEventListener('popstate', naPovijest);
   promatracAlatne?.disconnect();
   clearTimeout(porukaTimer);
   clearTimeout(odgoda);
@@ -868,4 +927,36 @@ onBeforeUnmount(() => {
 }
 
 .ikona-puna { fill: currentColor; stroke: none; }
+
+.put {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.natrag { flex: none; padding-left: 10px; }
+
+.put-naziv {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--tekst);
+}
+
+.put-ikona { flex: none; color: var(--akcent); }
+.put-tekst { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.put-naziv .broj, .ostale-naslov .broj { opacity: 0.5; font-weight: 500; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+
+.ostale-naslov {
+  margin: 4px 0 0;
+  padding: 0 18px 10px;
+  font-family: var(--font-naslov);
+  font-size: 1.5rem;
+  font-weight: 500;
+  color: var(--tekst);
+}
 </style>
