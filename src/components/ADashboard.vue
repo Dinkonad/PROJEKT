@@ -23,7 +23,7 @@
 
         <nav class="bocna-navigacija">
           <router-link
-            v-for="stavka in navStavke"
+            v-for="stavka in mojeStavke"
             :key="stavka.to"
             :to="stavka.to"
             class="nav-stavka"
@@ -47,6 +47,7 @@
             {{ temaState.tamna ? 'Svijetla tema' : 'Tamna tema' }}
           </button>
 
+          <template v-if="vlasnik">
           <button class="gumb-tema" :disabled="kopijaUTijeku" @click="napraviKopiju">
             <span class="material-icons">{{ kopijaUTijeku ? 'hourglass_top' : 'backup' }}</span>
             {{ kopijaUTijeku ? 'Radim kopiju...' : 'Sigurnosna kopija' }}
@@ -66,6 +67,7 @@
               </button>
             </div>
           </div>
+          </template>
 
           <button class="gumb-tema gumb-odjava-postavke" @click="odjaviKorisnika">
             <span class="material-icons">logout</span>
@@ -346,7 +348,7 @@ import { useRouter } from 'vue-router';
 import { useAuth } from '../store/auth';
 import { useTheme } from '../store/theme';
 import { db, auth } from '@/services/firebase.js';
-import { navStavke, brzeRadnje } from '@/config/navigacija.js';
+import { navStavkeZa, brzeRadnje } from '@/config/navigacija.js';
 import ACmdK from './ACmdK.vue';
 import AStatusServera from './AStatusServera.vue';
 import APotrosnja from './APotrosnja.vue';
@@ -362,7 +364,9 @@ import {
 } from 'firebase/firestore';
 
 const router = useRouter();
-const { logout: authLogout } = useAuth();
+const { logout: authLogout, state: authState } = useAuth();
+const vlasnik = computed(() => authState.isAdmin);   // suradnik ne vidi financije, Face ID ni kopiju
+const mojeStavke = computed(() => navStavkeZa(authState.currentUser));
 const { state: temaState, toggleTemu } = useTheme();
 
 const bocnaTrakaOtvorena = ref(false);
@@ -879,6 +883,7 @@ const ukloniFaceIdZapis = async (zapis) => {
 };
 
 onMounted(() => {
+  if (!vlasnik.value) return;   // dashboard (prihodi, kalendar, zdravlje) i Face ID samo za vlasnika
   ucitajPodatke();
   dohvatiRegistrirane().then(lista => { faceIdCredentiali.value = lista; });
 });

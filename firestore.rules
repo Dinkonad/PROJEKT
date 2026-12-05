@@ -16,8 +16,26 @@ service cloud.firestore {
       );
     }
 
+    // suradnik (nagyphoto7) smije samo u: Bilješke (ideje), Galerije, Auto, Oprema
+    function jeSuradnik() {
+      return request.auth != null && request.auth.token.email == 'nagyphoto7@gmail.com';
+    }
+
     match /{document=**} {
       allow read, write: if jeVlasnik();
+    }
+
+    match /ideje/{dokument=**} {
+      allow read, write: if jeSuradnik();
+    }
+    match /galerije/{dokument=**} {
+      allow read, write: if jeSuradnik();
+    }
+    match /auto/{dokument=**} {
+      allow read, write: if jeSuradnik();
+    }
+    match /oprema/{dokument=**} {
+      allow read, write: if jeSuradnik();
     }
   }
 }

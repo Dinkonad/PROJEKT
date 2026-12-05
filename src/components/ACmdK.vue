@@ -56,7 +56,8 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRouter } from 'vue-router';
-import { navStavke, brzeRadnje } from '@/config/navigacija.js';
+import { navStavkeZa, brzeRadnjeZa } from '@/config/navigacija.js';
+import { useAuth } from '@/store/auth';
 
 const emit = defineEmits(['tema', 'odjava']);
 const router = useRouter();
@@ -70,9 +71,10 @@ let prijasnjiFokus = null;
 // bez dijakritika i velikih slova, da "sifre" nađe "Šifre"
 const ocisti = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').toLowerCase();
 
+const { state: authState } = useAuth();
 const sveStavke = computed(() => [
-  ...navStavke.map((s) => ({ id: `s${s.to}`, grupa: 'Stranice', naziv: s.label, ikona: s.icon, akcija: () => router.push(s.to) })),
-  ...brzeRadnje.map((r) => ({
+  ...navStavkeZa(authState.currentUser).map((s) => ({ id: `s${s.to}`, grupa: 'Stranice', naziv: s.label, ikona: s.icon, akcija: () => router.push(s.to) })),
+  ...brzeRadnjeZa(authState.currentUser).map((r) => ({
     id: `r${r.to}`, grupa: 'Brze radnje', naziv: r.naziv, ikona: r.ikona, opis: r.stranica,
     akcija: () => router.push({ path: r.to, query: { novo: 1 } })
   })),

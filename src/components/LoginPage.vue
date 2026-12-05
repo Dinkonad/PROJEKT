@@ -98,7 +98,7 @@ watch(() => state.isLoggedIn, (prijavljen) => {
   if (!prijavljen) return;
   // vrati na stranicu s koje je poslan na prijavu (samo unutar /admin)
   const natrag = typeof route.query.natrag === 'string' && /^\/admin(\/|$|\?)/.test(route.query.natrag) ? route.query.natrag : '/admin';
-  router.replace(natrag);
+  router.replace(natrag);   // suradnika router sam preusmjeri na njegovu prvu stranicu
 }, { immediate: true });
 
 // netko tko nije vlasnik se pokušao prijaviti (odmah je odjavljen)

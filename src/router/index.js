@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { getAuth, onAuthStateChanged } from 'firebase/auth';
 import { navStavke } from '../config/navigacija.js';
-import { jeVlasnik } from '../config/admin.js';
+import { jeDopusten, smijeNa, pocetnaStranica } from '../config/admin.js';
 
 import LoginPage from '../components/LoginPage.vue';
 import AdminDashboard from '../components/ADashboard.vue';
@@ -152,10 +152,12 @@ router.beforeEach(async (to) => {
   const requiresAdmin = to.matched.some(record => record.meta.requiresAdmin);
   if (requiresAuth || requiresAdmin) await prijavaSpremna;
 
-  if ((requiresAuth && !currentUser) || (requiresAdmin && currentUser && !jeVlasnik(currentUser))) {
+  if ((requiresAuth && !currentUser) || (requiresAdmin && currentUser && !jeDopusten(currentUser))) {
     // nakon prijave vrati na stranicu koju je htio otvoriti
     return { path: '/login', query: to.fullPath !== '/admin' ? { natrag: to.fullPath } : {} };
   }
+  // suradnik smije samo na svoje stranice; sve ostalo ga vodi na njegovu početnu
+  if (requiresAdmin && !smijeNa(currentUser, to.path)) return pocetnaStranica(currentUser);
   return true;
 });
 

@@ -49,6 +49,7 @@
           {{ temaTamna ? 'Svijetla tema' : 'Tamna tema' }}
         </button>
 
+        <template v-if="vlasnik">
         <button type="button" class="vise-stavka" :disabled="kopijaUTijeku" @click="napraviKopiju">
           <span class="material-icons">{{ kopijaUTijeku ? 'hourglass_top' : 'backup' }}</span>
           {{ kopijaUTijeku ? 'Radim kopiju...' : 'Sigurnosna kopija' }}
@@ -84,6 +85,7 @@
           <span class="material-icons">bug_report</span>
           {{ pushTestUTijeku ? 'Šaljem...' : 'TEST notifikacija' }}
         </button>
+        </template>
 
         </div>
 
@@ -99,7 +101,8 @@
 <script setup>
 import { obavijesti } from '@/services/obavijest.js';
 import { ref, computed, onMounted } from 'vue';
-import { navStavke } from '@/config/navigacija.js';
+import { navStavkeZa } from '@/config/navigacija.js';
+import { useAuth } from '@/store/auth';
 import { dohvatiRegistrirane, registrirajNoviCredential, ukloniCredential, jePodrzano } from '@/services/webauthn.js';
 import { auth } from '@/services/firebase.js';
 import { spremiSigurnosnuKopiju, opisRezultata } from '@/services/backup.js';
@@ -137,11 +140,16 @@ const pushPretplate = ref([]);
 const pushUTijeku = ref(false);
 const pushTestUTijeku = ref(false);
 const BACKEND_URL = import.meta.env.VITE_GARMIN_BACKEND_URL || '';
-const primarneStavke = computed(() => navStavke.filter(s => s.mobilePrimary));
-const sekundarneStavke = computed(() => navStavke.filter(s => !s.mobilePrimary));
+const { state: authState } = useAuth();
+const vlasnik = computed(() => authState.isAdmin);
+const mojeStavke = computed(() => navStavkeZa(authState.currentUser));
+// suradnik ima malo stranica: sve idu u donju traku
+const primarneStavke = computed(() => (vlasnik.value ? mojeStavke.value.filter(s => s.mobilePrimary) : mojeStavke.value.slice(0, 5)));
+const sekundarneStavke = computed(() => (vlasnik.value ? mojeStavke.value.filter(s => !s.mobilePrimary) : mojeStavke.value.slice(5)));
 const korisnikInicijali = computed(() => (props.korisnikEmail || '?').charAt(0).toUpperCase());
 
 onMounted(() => {
+  if (!vlasnik.value) return;   // Face ID, notifikacije i kopija su samo za vlasnika
   dohvatiRegistrirane().then(lista => { faceIdCredentiali.value = lista; });
   if (pushPodrzan.value) {
     jePretplacenNaOvomUredjaju().then(stanje => { pushUkljucen.value = stanje; });

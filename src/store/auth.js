@@ -7,7 +7,7 @@ import {
   signInWithPopup,
   onAuthStateChanged
 } from 'firebase/auth';
-import { jeVlasnik } from '@/config/admin.js';
+import { jeDopusten, jeVlasnik } from '@/config/admin.js';
 
 const googleProvider = new GoogleAuthProvider();
 
@@ -23,8 +23,8 @@ const state = reactive({
 onAuthStateChanged(auth, async (user) => {
   state.loading = false;
 
-  if (user && !jeVlasnik(user)) {
-    // aplikacija je privatna: svaki račun osim vlasnikovog se odmah odjavljuje
+  if (user && !jeDopusten(user)) {
+    // aplikacija je privatna: svaki račun osim vlasnika i suradnika se odmah odjavljuje
     state.currentUser = null;
     state.isLoggedIn = false;
     state.isAdmin = false;
@@ -40,7 +40,7 @@ onAuthStateChanged(auth, async (user) => {
   if (user) {
     state.currentUser = user;
     state.isLoggedIn = true;
-    state.isAdmin = true;
+    state.isAdmin = jeVlasnik(user);   // false = suradnik (vidi samo svoje stranice)
     state.odbijen = false;
   } else {
     state.currentUser = null;

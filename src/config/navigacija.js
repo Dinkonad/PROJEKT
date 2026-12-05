@@ -1,3 +1,5 @@
+import { smijeNa } from './admin.js';
+
 // Jedinstveni popis admin nav-stavki - koriste ga i bočna traka (desktop) i donja traka (mobitel),
 // da se izbornik ne duplira na dva mjesta. Redoslijed ovdje = redoslijed u izborniku.
 // mobilePrimary: prvih pet stavki je u donjoj traci na mobitelu, ostale su pod "Više".
@@ -26,3 +28,7 @@ export const brzeRadnje = [
   { naziv: 'Novi dan', stranica: 'BiznisBaza', ikona: 'event_available', to: '/admin/biznisbaza' },
   { naziv: 'Unos za auto', stranica: 'Auto', ikona: 'local_gas_station', to: '/admin/auto' }
 ];
+
+// samo stavke koje prijavljeni smije vidjeti (suradnik vidi samo svoje stranice)
+export const navStavkeZa = (korisnik) => navStavke.filter((s) => smijeNa(korisnik, s.to));
+export const brzeRadnjeZa = (korisnik) => brzeRadnje.filter((r) => smijeNa(korisnik, r.to));
