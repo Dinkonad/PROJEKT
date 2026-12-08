@@ -125,6 +125,7 @@
       @greska-slike="(id, v) => osvjeziUrl(id, v)"
     />
 
+    <SpremiZip v-if="zipFotke" :token="token" :fotke="zipFotke" :naziv="meta.naziv" @zatvori="zipFotke = null" />
     <SpremiUMapu v-if="mapa" :token="token" :fotke="mapa.fotke" :dir="mapa.dir" :naziv="meta.naziv" @zatvori="mapa = null" />
     <SpremiUGaleriju v-if="spremanje" :token="token" :fotke="spremanje.fotke" @zatvori="spremanje = null" @kao-zip="prebaciNaPojedinacno" />
 
@@ -146,6 +147,7 @@ import Svjetlosnik from './components/Svjetlosnik.vue';
 import SpremiUGaleriju from './components/SpremiUGaleriju.vue';
 import Mape from './components/Mape.vue';
 import SpremiUMapu from './components/SpremiUMapu.vue';
+import SpremiZip from './components/SpremiZip.vue';
 import { jeZaGaleriju, mozeSpremitiUGaleriju } from './mobilno.js';
 import Ikona from './components/Ikona.vue';
 import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, dohvatiVideo, zabiljeziPogled, zabiljeziSrce, spremiPristup } from './api.js';
@@ -443,7 +445,7 @@ const odaberiSve = () => { odabrane.value = new Set(prikazane.value.map((f) => f
 
 // Esc poništava odabir, Ctrl/Cmd+A označava sve (samo dok je odabir započet i ništa drugo nije otvoreno)
 const tipkaOdabira = (e) => {
-  if (!nacinOdabira.value || otvoreniIndex.value !== null || mapa.value || spremanje.value) return;
+  if (!nacinOdabira.value || otvoreniIndex.value !== null || mapa.value || zipFotke.value || spremanje.value) return;
   if (e.key === 'Escape') { ocistiOdabir(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); odaberiSve(); }
 };
@@ -514,6 +516,9 @@ const MAX_POJEDINACNO = 30;       // do toliko odabranih fotki preuzima se pojed
 const MAX_POJEDINACNO_SVE = 350;  // preglednici bez odabira mape: do toliko fotki jednu po jednu
 
 const mapa = ref(null);
+// Safari/Firefox na računalu: sve u jedan ZIP koji se slaže u hodu (vidi SpremiZip.vue)
+const zipFotke = ref(null);
+const mozeZip = () => !jeDodirni() && 'serviceWorker' in navigator && window.isSecureContext;
 
 // birač mape mora se otvoriti izravno iz klika, zato se zove prije bilo čega asinkronog
 const spremiUMapu = async (fotke) => {
@@ -559,7 +564,8 @@ const preuzmiSve = (fotke = meta.value.fotke) => {
   if (!provjeriDozvoluPreuzimanja()) return;
   if (zaGaleriju(fotke)) { spremanje.value = { fotke }; return; }
   if (mozeUMapu()) { spremiUMapu(fotke); return; }
-  // preglednici bez odabira mape (Firefox, Safari) i RAW na mobitelu: fotke se skidaju jedna po jedna
+  if (mozeZip()) { zipFotke.value = fotke; return; }
+  // RAW na mobitelu i preglednici bez ičega od navedenog: fotke se skidaju jedna po jedna
   if (fotke.length <= MAX_POJEDINACNO_SVE) { preuzmiNekoliko(fotke); return; }
   javi(`Odjednom se može preuzeti najviše ${MAX_POJEDINACNO_SVE} fotografija. Odaberi manje fotografija.`);
 };
@@ -574,6 +580,7 @@ const preuzmiOdabrane = () => {
   if (fotke.length === 1) { preuzmiJednu(fotke[0].i); return; }
   if (!jeDodirni() && fotke.length <= MAX_POJEDINACNO) { preuzmiNekoliko(fotke); return; }
   if (mozeUMapu()) { spremiUMapu(fotke); return; }
+  if (mozeZip()) { zipFotke.value = fotke; return; }
   if (fotke.length <= MAX_POJEDINACNO_SVE) { preuzmiNekoliko(fotke); return; }
   javi(`Odjednom se može preuzeti najviše ${MAX_POJEDINACNO_SVE} fotografija. Odaberi manje fotografija.`);
 };
