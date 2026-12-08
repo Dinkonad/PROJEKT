@@ -74,6 +74,7 @@
             @keydown.space.self.prevent="otvori(b)"
           >
             <span v-if="b.prikvacena" class="material-icons biljeska-pin" aria-label="Prikvačeno">push_pin</span>
+            <span v-if="b.privatna" class="material-icons biljeska-lokot" :class="{ 'uz-pin': b.prikvacena }" title="Samo ti vidiš ovu bilješku" aria-label="Privatno">lock</span>
             <h3 v-if="b.naslov" class="biljeska-naslov">{{ b.naslov }}</h3>
             <p v-if="b.sadrzaj" class="biljeska-tekst">{{ skrati(b.sadrzaj, 500) }}</p>
             <ul v-if="b.stavke && b.stavke.length" class="kartica-popis">
@@ -105,6 +106,19 @@
           <div class="editor-alati">
             <span class="editor-oznaka">{{ ur.id ? 'Bilješka' : 'Nova bilješka' }}</span>
             <div class="editor-radnje">
+              <button
+                v-if="vlasnik"
+                type="button"
+                class="ikona-gumb gumb-privatno"
+                :class="{ aktivno: ur.privatna }"
+                :aria-pressed="ur.privatna"
+                :title="ur.privatna ? 'Samo ti vidiš ovu bilješku. Klikni da je vidi i Nagy.' : 'Vidi je i Nagy. Klikni da bude samo tvoja.'"
+                :aria-label="ur.privatna ? 'Privatno: samo ja' : 'Dijeljeno s Nagy'"
+                @click="ur.privatna = !ur.privatna; promijenjeno(true)"
+              >
+                <span class="material-icons" aria-hidden="true">{{ ur.privatna ? 'lock' : 'lock_open' }}</span>
+                <span class="privatno-tekst">{{ ur.privatna ? 'Samo ja' : 'Dijeljeno' }}</span>
+              </button>
               <button
                 type="button"
                 class="ikona-gumb"
@@ -260,13 +274,20 @@ import AZaglavljeStranice from './AZaglavljeStranice.vue';
 import { obavijesti } from '@/services/obavijest.js';
 import { postaviOsvjezavanje } from '@/store/osvjezavanje.js';
 import { db } from '@/services/firebase.js';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, setDoc, doc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/store/auth';
 import { useBrzaRadnja } from '@/utils/brzaRadnja.js';
 
 // ?novo=1 (brza radnja s dashboarda ili pretrage) odmah otvara prozor za unos
 useBrzaRadnja(() => { novaBiljeska(); });
 
+// Dijeljene bilješke (vidi ih i suradnik Nagy) su u 'ideje'. Privatne su u zasebnoj kolekciji
+// 'ideje-privatne', koju Firestore pravila daju SAMO vlasniku, pa ih suradnik ne može ni pročitati.
 const KOLEKCIJA = 'ideje';
+const KOLEKCIJA_PRIVATNE = 'ideje-privatne';
+const kolOd = (privatna) => (privatna ? KOLEKCIJA_PRIVATNE : KOLEKCIJA);
+const { state: authState } = useAuth();
+const vlasnik = computed(() => authState.isAdmin);
 
 const BOJE = [
   { kljuc: 'bez', naziv: 'Bez boje' },
@@ -358,7 +379,10 @@ const kratkiDatum = (b) => {
 };
 
 // ---------- uređivač ----------
-const nova = () => ({ id: null, naslov: '', sadrzaj: '', stavke: [], boja: '', prikvacena: false, realizovana: false, zapisanoRealizovana: false });
+const nova = () => ({
+  id: null, naslov: '', sadrzaj: '', stavke: [], boja: '', prikvacena: false, realizovana: false, zapisanoRealizovana: false,
+  privatna: false, zapisanoPrivatna: false, datum: null, datumRealizacije: null
+});
 
 let prljavo = false;
 let timer = null;
@@ -396,7 +420,11 @@ const otvori = (b) => {
     boja: b.boja || '',
     prikvacena: !!b.prikvacena,
     realizovana: !!b.realizovana,
-    zapisanoRealizovana: !!b.realizovana
+    zapisanoRealizovana: !!b.realizovana,
+    privatna: !!b.privatna,
+    zapisanoPrivatna: !!b.privatna,
+    datum: b.datum || null,
+    datumRealizacije: b.datumRealizacije || null
   };
   prljavo = false;
   status.value = '';
@@ -432,8 +460,19 @@ const zapisi = async () => {
   }
 
   try {
-    if (!d.id) {
-      const ref = await addDoc(collection(db, KOLEKCIJA), {
+    if (d.id && d.privatna !== d.zapisanoPrivatna) {
+      // prebacivanje između "samo ja" i "dijeljeno": bilješka se seli u drugu kolekciju (isti id)
+      await setDoc(doc(db, kolOd(d.privatna), d.id), {
+        ...podaci,
+        datumRealizacije: podaci.realizovana ? (d.datumRealizacije || serverTimestamp()) : null,
+        datum: d.datum || serverTimestamp(),
+        izmijenjeno: serverTimestamp()
+      });
+      await deleteDoc(doc(db, kolOd(d.zapisanoPrivatna), d.id));
+      d.zapisanoPrivatna = d.privatna;
+      d.zapisanoRealizovana = podaci.realizovana;
+    } else if (!d.id) {
+      const ref = await addDoc(collection(db, kolOd(d.privatna)), {
         ...podaci,
         datumRealizacije: podaci.realizovana ? serverTimestamp() : null,
         datum: serverTimestamp(),
@@ -441,12 +480,13 @@ const zapisi = async () => {
       });
       d.id = ref.id;
       d.zapisanoRealizovana = podaci.realizovana;
+      d.zapisanoPrivatna = d.privatna;
     } else {
       const izmjena = { ...podaci, izmijenjeno: serverTimestamp() };
       if (podaci.realizovana !== d.zapisanoRealizovana) {
         izmjena.datumRealizacije = podaci.realizovana ? serverTimestamp() : null;
       }
-      await updateDoc(doc(db, KOLEKCIJA, d.id), izmjena);
+      await updateDoc(doc(db, kolOd(d.zapisanoPrivatna), d.id), izmjena);
       d.zapisanoRealizovana = podaci.realizovana;
     }
     if (!prljavo) status.value = 'spremljeno';
@@ -491,7 +531,7 @@ const zatvori = async () => {
     await Promise.race([spremiSada(), pauza(3000)]);
     // sve je obrisano iz postojeće bilješke -> nema smisla čuvati praznu karticu
     if (d.id && !d.naslov.trim() && !d.sadrzaj.trim() && !d.stavke.some((x) => x.t.trim())) {
-      deleteDoc(doc(db, KOLEKCIJA, d.id)).catch((e) => console.error('Greška pri brisanju prazne bilješke:', e));
+      deleteDoc(doc(db, kolOd(d.zapisanoPrivatna), d.id)).catch((e) => console.error('Greška pri brisanju prazne bilješke:', e));
     }
   } finally {
     ur.value = null;
@@ -507,7 +547,7 @@ const obrisi = async () => {
   clearTimeout(timer);
   prljavo = false;
   try {
-    if (d.id) await Promise.race([deleteDoc(doc(db, KOLEKCIJA, d.id)), pauza(3000)]);
+    if (d.id) await Promise.race([deleteDoc(doc(db, kolOd(d.zapisanoPrivatna), d.id)), pauza(3000)]);
     ur.value = null;
     potvrdaBrisanja.value = false;
     status.value = '';
@@ -613,7 +653,7 @@ const kvacniNaKartici = async (b, st) => {
   const stavke = (b.stavke || []).map((x) => (x.k === st.k ? { ...x, g: !x.g } : x));
   b.stavke = stavke;
   try {
-    await updateDoc(doc(db, KOLEKCIJA, b.id), { stavke });
+    await updateDoc(doc(db, kolOd(b.privatna), b.id), { stavke });
   } catch (greska) {
     console.error('Greška pri označavanju stavke:', greska);
     obavijesti('Kvačica nije spremljena. Provjeri internet.');
@@ -640,19 +680,28 @@ const ucitajFajl = (event) => {
 };
 
 // ---------- učitavanje (uživo, pa se promjene s laptopa odmah vide na mobitelu) ----------
-let odjavaSnimke = null;
+let odjave = [];
+const odjaviSlusanje = () => { odjave.forEach((f) => f()); odjave = []; };
 
+// vlasnik sluša i dijeljene i privatne; suradnik samo dijeljene
 const pokreniSlusanje = () => {
-  if (odjavaSnimke) odjavaSnimke();
+  odjaviSlusanje();
   greskaUcitavanja.value = false;
-  odjavaSnimke = onSnapshot(
-    collection(db, KOLEKCIJA),
+  const dijelovi = { dijeljene: [], privatne: [] };
+  const spremno = { dijeljene: false, privatne: !vlasnik.value };
+  const slozi = () => {
+    biljeske.value = [...dijelovi.dijeljene, ...dijelovi.privatne];
+    if (spremno.dijeljene && spremno.privatne) ucitava.value = false;
+  };
+  const slusaj = (kljuc, privatna) => onSnapshot(
+    collection(db, kolOd(privatna)),
     (snimka) => {
       const lista = [];
-      snimka.forEach((d) => lista.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
-      biljeske.value = lista;
-      ucitava.value = false;
+      snimka.forEach((d) => lista.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), privatna }));
+      dijelovi[kljuc] = lista;
+      spremno[kljuc] = true;
       greskaUcitavanja.value = false;
+      slozi();
     },
     (greska) => {
       console.error('Greška pri učitavanju bilješki:', greska);
@@ -660,6 +709,8 @@ const pokreniSlusanje = () => {
       greskaUcitavanja.value = true;
     }
   );
+  odjave.push(slusaj('dijeljene', false));
+  if (vlasnik.value) odjave.push(slusaj('privatne', true));
 };
 
 const naTipku = (e) => {
@@ -680,7 +731,7 @@ const odjaviOsvjezavanje = postaviOsvjezavanje(async () => { pokreniSlusanje(); 
 
 onBeforeUnmount(() => {
   odjaviOsvjezavanje();
-  if (odjavaSnimke) odjavaSnimke();
+  odjaviSlusanje();
   clearTimeout(timer);
   window.removeEventListener('keydown', naTipku);
   document.removeEventListener('visibilitychange', naVidljivost);
@@ -1446,4 +1497,24 @@ onBeforeUnmount(() => {
     flex: 1;
   }
 }
+
+.biljeska-lokot {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 16px;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+
+.biljeska-lokot.uz-pin { right: 32px; }
+
+.gumb-privatno {
+  width: auto;
+  gap: 4px;
+  padding: 0 10px;
+  border-radius: 999px;
+}
+
+.privatno-tekst { font-size: 0.8rem; font-weight: 600; }
 </style>

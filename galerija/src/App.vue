@@ -492,8 +492,8 @@ const preuzmiIzSvjetlosnika = (id) => {
   preuzmiJednu(id);
 };
 
-// Mobitel: obične slike (do 60 odjednom) idu izravno u galeriju preko izbornika za dijeljenje
-const MAX_U_GALERIJU = 300;
+// Mobitel: obične slike (do 350 odjednom) idu izravno u galeriju preko izbornika za dijeljenje
+const MAX_U_GALERIJU = 350;
 const zaGaleriju = (fotke) => (
   fotke.length > 0 && fotke.length <= MAX_U_GALERIJU && fotke.every(jeZaGaleriju) && mozeSpremitiUGaleriju()
 );
@@ -511,7 +511,7 @@ const prebaciNaPojedinacno = () => {
 const jeDodirni = () => { try { return window.matchMedia('(pointer: coarse)').matches; } catch { return false; } };
 const mozeUMapu = () => !jeDodirni() && typeof window.showDirectoryPicker === 'function';
 const MAX_POJEDINACNO = 30;       // do toliko odabranih fotki preuzima se pojedinačno (bez pitanja za mapu)
-const MAX_POJEDINACNO_SVE = 300;  // preglednici bez odabira mape: do toliko fotki jednu po jednu
+const MAX_POJEDINACNO_SVE = 350;  // preglednici bez odabira mape: do toliko fotki jednu po jednu
 
 const mapa = ref(null);
 

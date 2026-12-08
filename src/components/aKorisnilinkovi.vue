@@ -1,7 +1,7 @@
 <template>
   <div class="stranica">
     <AZaglavljeStranice naslov="Linkovi" :podnaslov="podnaslov">
-      <button type="button" class="gumb-sekundarni" @click="otvoriPostavljanje">
+      <button v-if="vlasnik" type="button" class="gumb-sekundarni" @click="otvoriPostavljanje">
         <span class="material-icons" aria-hidden="true">ios_share</span>Spremanje s mobitela
       </button>
     </AZaglavljeStranice>
@@ -86,7 +86,7 @@
         Zalijepi prvi link gore, a još bolje: uključi spremanje jednim dodirom pa videe s Instagrama, Facebooka i TikToka
         spremaš izravno iz tih aplikacija (Podijeli → Spremi u Nagy).
       </p>
-      <button type="button" class="gumb-dodaj" @click="otvoriPostavljanje">
+      <button v-if="vlasnik" type="button" class="gumb-dodaj" @click="otvoriPostavljanje">
         <span class="material-icons" aria-hidden="true">ios_share</span>Kako uključiti
       </button>
     </div>
@@ -245,7 +245,7 @@
 
     <!-- spremanje s mobitela -->
     <Transition name="fade">
-      <div v-if="postavljanjeOtvoreno" class="pozadina" @mousedown.self="postavljanjeOtvoreno = false">
+      <div v-if="vlasnik && postavljanjeOtvoreno" class="pozadina" @mousedown.self="postavljanjeOtvoreno = false">
         <div class="prozor prozor-siroki" role="dialog" aria-modal="true" aria-label="Spremanje s mobitela">
           <div class="prozor-zaglavlje">
             <h2>Spremanje s mobitela</h2>
@@ -378,6 +378,11 @@ import { db } from '@/services/firebase.js';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, serverTimestamp, query, orderBy, limit } from 'firebase/firestore';
 import { adresaSpremanja, spremiLinkNaServeru, dohvatiKljucPrecaca, noviKljucPrecaca } from '@/services/linkovi.js';
 import { useBrzaRadnja } from '@/utils/brzaRadnja.js';
+import { useAuth } from '@/store/auth';
+
+// Suradnik (nagy) vidi i sprema linkove, ali prečac s mobitela (tajni ključ i dnevnik) je samo za vlasnika.
+const { state: authState } = useAuth();
+const vlasnik = computed(() => authState.isAdmin);
 
 // ?novo=1 (brza radnja s dashboarda ili pretrage) odmah otvara prozor za unos
 useBrzaRadnja(() => { document.querySelector('.unos-link')?.focus(); });
@@ -735,6 +740,7 @@ const ucitajKljuc = async (novi = false) => {
 };
 
 const otvoriPostavljanje = () => {
+  if (!vlasnik.value) return;
   postavljanjeOtvoreno.value = true;
   potvrdaNovogKljuca.value = false;
   kljucPrikazan.value = false;
@@ -786,7 +792,7 @@ const zaustaviDnevnik = () => {
 
 watch(postavljanjeOtvoreno, (otvoreno) => {
   zaustaviDnevnik();
-  if (!otvoreno) return;
+  if (!otvoreno || !vlasnik.value) return;
   odjavaDnevnika = onSnapshot(
     query(collection(db, 'linkovi-dnevnik'), orderBy('vrijeme', 'desc'), limit(8)),
     (snimka) => {

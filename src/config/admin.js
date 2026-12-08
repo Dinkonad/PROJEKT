@@ -5,7 +5,7 @@
 export const ADMIN_EMAIL = 'naddinko@gmail.com';
 
 export const SURADNICI = {
-  'nagyphoto7@gmail.com': ['/admin/biljeske', '/admin/galerije', '/admin/auto', '/admin/oprema']
+  'nagyphoto7@gmail.com': ['/admin/biljeske', '/admin/galerije', '/admin/korisni-linkovi', '/admin/auto', '/admin/oprema']
 };
 
 const emailOd = (korisnik) => String(korisnik?.email || '').toLowerCase();
