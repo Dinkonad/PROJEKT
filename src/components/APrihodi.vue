@@ -1,9 +1,9 @@
 <template>
   <div class="prihodi stranica">
-    <AWidgetPostavke v-if="widgetOtvoren" @zatvori="widgetOtvoren = false" />
+    <ANeplaceno v-if="neplacenoOtvoreno" :prihodi="prihodi" :klijent="neplacenoKlijent" @zatvori="neplacenoOtvoreno = false" />
     <AZaglavljeStranice naslov="Prihodi" novac>
-      <button v-if="!ucitava" class="gumb-sekundarni" @click="widgetOtvoren = true">
-          <span class="material-icons">widgets</span> Widget
+      <button v-if="!ucitava" class="gumb-sekundarni" @click="otvoriNeplaceno()">
+          <span class="material-icons">content_copy</span> Neplaćeno
         </button>
       <router-link v-if="!ucitava" to="/admin/karte" class="gumb-sekundarni">
           <span class="material-icons">map</span> Karta
@@ -130,6 +130,9 @@
         <div class="osoba-eventi">
           <span v-for="(event, i) in osoba.eventi" :key="i" class="event-tag">{{ event }}</span>
         </div>
+        <button v-if="osoba.brojNeplacenih" type="button" class="gumb-sekundarni osoba-neplaceno" @click="otvoriNeplaceno(osoba.imeIPrezime)">
+          <span class="material-icons">content_copy</span> Kopiraj neplaćeno ({{ osoba.brojNeplacenih }})
+        </button>
       </div>
     </div>
 
@@ -694,7 +697,7 @@
 </template>
 
 <script setup>
-import AWidgetPostavke from './AWidgetPostavke.vue';
+import ANeplaceno from './ANeplaceno.vue';
 import { javiWidgetu } from '@/services/widget.js';
 import { postaviOsvjezavanje } from '@/store/osvjezavanje.js';
 import { prikaziNovac } from '@/store/privatnost.js';
@@ -717,7 +720,14 @@ import { useBrzaRadnja } from '@/utils/brzaRadnja.js';
 // ?novo=1 (brza radnja s dashboarda ili pretrage) odmah otvara prozor za unos
 useBrzaRadnja(() => { prikaziFormu.value = true; });
 
-const widgetOtvoren = ref(false);
+// popis neplaćenih evenata jednog klijenta (bez cijena) za kopiranje u poruku
+const neplacenoOtvoreno = ref(false);
+const neplacenoKlijent = ref('');
+const otvoriNeplaceno = (klijent = '') => {
+  neplacenoKlijent.value = klijent;
+  neplacenoOtvoreno.value = true;
+};
+
 const prihodi = ref([]);
 const detalji = ref(null);
 const prikaziFormu = ref(false);
@@ -1110,6 +1120,7 @@ const prihodiPoOsobama = computed(() => {
         ukupnoPutniTroskovi: 0,
         ukupnoDanoBratu: 0,
         brojSnimanja: 0,
+        brojNeplacenih: 0,
         eventi: []
       };
     }
@@ -1128,6 +1139,7 @@ const prihodiPoOsobama = computed(() => {
       mapa[ime].ukupnoPlaceno += cijena;
     } else {
       mapa[ime].ukupnoNePlaceno += cijena;
+      mapa[ime].brojNeplacenih++;
     }
   });
 
@@ -1629,6 +1641,8 @@ onBeforeUnmount(odjaviOsvjezavanje);
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
 }
+
+.osoba-neplaceno { margin-top: 14px; }
 
 .osoba-zaglavlje {
   display: flex;

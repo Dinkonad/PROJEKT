@@ -56,6 +56,11 @@
         </button>
         <p v-if="kopijaPoruka" class="vise-kopija-poruka">{{ kopijaPoruka }}</p>
 
+        <button type="button" class="vise-stavka" @click="viseOtvoreno = false; widgetOtvoren = true">
+          <span class="material-icons">widgets</span>
+          iPhone widget
+        </button>
+
         <button v-if="faceIdCredentiali.length === 0" type="button" class="vise-stavka" @click="registrirajFaceId">
           <span class="material-icons">face</span>
           Registriraj Face ID
@@ -96,11 +101,14 @@
       </div>
     </div>
   </Teleport>
+
+  <AWidgetPostavke v-if="widgetOtvoren" @zatvori="widgetOtvoren = false" />
 </template>
 
 <script setup>
 import { obavijesti } from '@/services/obavijest.js';
 import { ref, computed, onMounted } from 'vue';
+import AWidgetPostavke from './AWidgetPostavke.vue';
 import { navStavkeZa } from '@/config/navigacija.js';
 import { useAuth } from '@/store/auth';
 import { dohvatiRegistrirane, registrirajNoviCredential, ukloniCredential, jePodrzano } from '@/services/webauthn.js';
@@ -118,6 +126,7 @@ const viseOtvoreno = ref(false);
 const kopijaUTijeku = ref(false);
 const kopijaPoruka = ref('');
 const postavkeOtvorene = ref(false);
+const widgetOtvoren = ref(false);
 
 const napraviKopiju = async () => {
   if (kopijaUTijeku.value) return;

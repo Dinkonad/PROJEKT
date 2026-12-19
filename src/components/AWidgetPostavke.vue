@@ -1,4 +1,5 @@
 <template>
+  <Teleport to="body">
   <div class="pozadina" @mousedown.self="$emit('zatvori')">
     <div class="prozor" role="dialog" aria-modal="true" aria-label="iPhone widget">
       <div class="zaglavlje">
@@ -55,6 +56,7 @@
       </template>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -112,7 +114,7 @@ onMounted(ucitaj);
 .pozadina {
   position: fixed;
   inset: 0;
-  z-index: 1000;
+  z-index: 2000;
   display: flex;
   align-items: center;
   justify-content: center;

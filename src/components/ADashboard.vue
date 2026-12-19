@@ -54,6 +54,11 @@
           </button>
           <p v-if="kopijaPoruka" class="kopija-poruka">{{ kopijaPoruka }}</p>
 
+          <button class="gumb-tema" @click="widgetOtvoren = true">
+            <span class="material-icons">widgets</span>
+            iPhone widget
+          </button>
+
           <button v-if="faceIdCredentiali.length === 0" class="gumb-tema" @click="registrirajFaceId">
             <span class="material-icons">face</span>
             Registriraj Face ID
@@ -79,6 +84,7 @@
       </div>
     </div>
 
+    <AWidgetPostavke v-if="widgetOtvoren" @zatvori="widgetOtvoren = false" />
     <APovuciOsvjezi />
     <AStatusServera />
     <ACmdK ref="cmdk" @tema="toggleTemu" @odjava="odjaviKorisnika" />
@@ -353,6 +359,7 @@ import ACmdK from './ACmdK.vue';
 import AStatusServera from './AStatusServera.vue';
 import APotrosnja from './APotrosnja.vue';
 import ABottomNav from './ABottomNav.vue';
+import AWidgetPostavke from './AWidgetPostavke.vue';
 import ASakrijNovac from './ASakrijNovac.vue';
 import APovuciOsvjezi from './APovuciOsvjezi.vue';
 import { postaviOsvjezavanje } from '@/store/osvjezavanje.js';
@@ -388,6 +395,7 @@ const faceIdCredentiali = ref([]);
 const kopijaUTijeku = ref(false);
 const kopijaPoruka = ref('');
 const postavkeOtvorene = ref(false);
+const widgetOtvoren = ref(false);
 
 const napraviKopiju = async () => {
   if (kopijaUTijeku.value) return;
