@@ -403,6 +403,7 @@
 </template>
 
 <script setup>
+import { javiWidgetu } from '@/services/widget.js';
 import { postaviOsvjezavanje } from '@/store/osvjezavanje.js';
 import { prikaziNovac } from '@/store/privatnost.js';
 import AZaglavljeStranice from './AZaglavljeStranice.vue';
@@ -626,6 +627,7 @@ const ucitajSatnicu = async () => {
 const postaviRealtimeListenere = () => {
   unsubUnosi = onSnapshot(collection(db, 'raspored-aktivnosti'), (snapshot) => {
     unosi.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!snapshot.metadata.hasPendingWrites) javiWidgetu(); // promjena rasporeda: osvježi i iPhone widget
   });
   unsubPrebacivanja = onSnapshot(collection(db, 'biznisbaza-prebacivanja'), (snapshot) => {
     const mapa = {};
@@ -636,6 +638,7 @@ const postaviRealtimeListenere = () => {
   });
   unsubPrihodiBiznis = onSnapshot(query(collection(db, 'prihodi'), where('izBiznisbaze', '==', true)), (snapshot) => {
     prihodiBiznis.value = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (!snapshot.metadata.hasPendingWrites) javiWidgetu();
   }, (error) => {
     console.error('Greška pri čitanju prihoda iz BiznisBaze:', error);
   });

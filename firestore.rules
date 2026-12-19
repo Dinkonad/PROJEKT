@@ -27,6 +27,13 @@ service cloud.firestore {
       allow read, write: if jeVlasnik();
     }
 
+    // iPhone widget: SAMO dohvat jednog dokumenta po točnom (tajnom, 40 znakova) imenu.
+    // Bez popisa kolekcije i bez pisanja, pa nitko ne može izlistati ni pogoditi adresu.
+    // Ključ je u 'widget-tajne' (samo vlasnik). Piše backend (zaobilazi pravila).
+    match /widget/{kljuc} {
+      allow get: if true;
+    }
+
     match /ideje/{dokument=**} {
       allow read, write: if jeSuradnik();
     }

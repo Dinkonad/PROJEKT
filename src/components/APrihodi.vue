@@ -1,6 +1,10 @@
 <template>
   <div class="prihodi stranica">
+    <AWidgetPostavke v-if="widgetOtvoren" @zatvori="widgetOtvoren = false" />
     <AZaglavljeStranice naslov="Prihodi" novac>
+      <button v-if="!ucitava" class="gumb-sekundarni" @click="widgetOtvoren = true">
+          <span class="material-icons">widgets</span> Widget
+        </button>
       <router-link v-if="!ucitava" to="/admin/karte" class="gumb-sekundarni">
           <span class="material-icons">map</span> Karta
         </router-link>
@@ -690,6 +694,8 @@
 </template>
 
 <script setup>
+import AWidgetPostavke from './AWidgetPostavke.vue';
+import { javiWidgetu } from '@/services/widget.js';
 import { postaviOsvjezavanje } from '@/store/osvjezavanje.js';
 import { prikaziNovac } from '@/store/privatnost.js';
 import AZaglavljeStranice from './AZaglavljeStranice.vue';
@@ -711,6 +717,7 @@ import { useBrzaRadnja } from '@/utils/brzaRadnja.js';
 // ?novo=1 (brza radnja s dashboarda ili pretrage) odmah otvara prozor za unos
 useBrzaRadnja(() => { prikaziFormu.value = true; });
 
+const widgetOtvoren = ref(false);
 const prihodi = ref([]);
 const detalji = ref(null);
 const prikaziFormu = ref(false);
@@ -1143,6 +1150,7 @@ const ucitajPrihodeiFirestore = async () => {
         ...doc.data()
       });
     });
+    javiWidgetu(); // učitava se nakon svake promjene: osvježi i iPhone widget
   } catch (error) {
     console.error('Greška pri učitavanju prihoda:', error);
   } finally {

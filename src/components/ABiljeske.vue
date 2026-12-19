@@ -266,6 +266,7 @@
 </template>
 
 <script setup>
+import { javiWidgetu } from '@/services/widget.js';
 // Bilješke: brzo zapisivanje kratkih stvari (zamjena za ljepljive papiriće / notes na laptopu).
 // Podaci su u istoj Firestore kolekciji kao stare "kreativne ideje", pa se ništa ne gubi.
 // Svaka promjena se sprema sama - nema gumba "Spremi".
@@ -700,6 +701,7 @@ const pokreniSlusanje = () => {
       snimka.forEach((d) => lista.push({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), privatna }));
       dijelovi[kljuc] = lista;
       spremno[kljuc] = true;
+      if (!snimka.metadata.hasPendingWrites) javiWidgetu(); // osvježi i iPhone widget (samo vlasnik)
       greskaUcitavanja.value = false;
       slozi();
     },
