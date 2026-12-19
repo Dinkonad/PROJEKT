@@ -35,9 +35,6 @@
             <button type="button" class="gumb-dodaj" :disabled="!tekst.trim()" @click="kopiraj">
               <span class="material-icons" aria-hidden="true">content_copy</span>{{ kopirano ? 'Kopirano ✓' : 'Kopiraj' }}
             </button>
-            <button v-if="mozeDijeliti" type="button" class="gumb-sekundarni" :disabled="!tekst.trim()" @click="posalji">
-              <span class="material-icons" aria-hidden="true">send</span>Pošalji
-            </button>
           </div>
         </template>
       </div>
@@ -86,16 +83,6 @@ const kopiraj = async () => {
     setTimeout(() => { kopirano.value = false; }, 2500);
   } catch {
     greska.value = 'Kopiranje nije uspjelo. Označi tekst i kopiraj ga ručno.';
-  }
-};
-
-const mozeDijeliti = typeof navigator.share === 'function';
-const posalji = async () => {
-  greska.value = '';
-  try {
-    await navigator.share({ text: tekst.value });
-  } catch (e) {
-    if (e.name !== 'AbortError') greska.value = 'Slanje nije uspjelo. Kopiraj tekst.';
   }
 };
 
