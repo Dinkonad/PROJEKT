@@ -14,6 +14,7 @@ export const navStavke = [
   { to: '/admin/korisni-linkovi', label: 'Linkovi', icon: 'link', mobilePrimary: false },
   { to: '/admin/drustvene-mreze', label: 'Društvene mreže', icon: 'share', mobilePrimary: false },
   { to: '/admin/oprema', label: 'Oprema', icon: 'camera_alt', mobilePrimary: false },
+  { to: '/admin/turnir', label: 'Turnir', icon: 'emoji_events', mobilePrimary: false },
   { to: '/admin/kalendar', label: 'Kalendar', icon: 'calendar_month', mobilePrimary: false },
   { to: '/admin/sifre', label: 'Šifre', icon: 'key', mobilePrimary: false }
 ];

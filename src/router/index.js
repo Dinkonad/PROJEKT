@@ -18,6 +18,7 @@ import AGalerije from '../components/AGalerije.vue';
 import AGalerija from '../components/AGalerija.vue';
 import AKalendar from '../components/AKalendar.vue';
 import AMreze from '../components/AMreze.vue';
+import ATurnir from '../components/ATurnir.vue';
 
 const routes = [
   {
@@ -115,6 +116,12 @@ const routes = [
         path: 'kalendar',
         name: 'Kalendar',
         component: AKalendar,
+        meta: { requiresAuth: true, requiresAdmin: true }
+      },
+      {
+        path: 'turnir',
+        name: 'Turnir',
+        component: ATurnir,
         meta: { requiresAuth: true, requiresAdmin: true }
       },
       {
