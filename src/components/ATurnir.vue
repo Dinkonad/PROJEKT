@@ -79,27 +79,34 @@
 
     <!-- ==================== 2. EKIPE I RASPORED ==================== -->
     <template v-else-if="dio === 'raspored'">
-      <div class="sekcija">
-        <div class="sekcija-zaglavlje">
-          <h2>Ekipe <span class="mutno">{{ ekipeFotkane }} / {{ ekipe.length }} fotkano</span></h2>
-          <button class="gumb-sekundarni" @click="otvoriEkipe">
-            <span class="material-icons">group_add</span> Dodaj ekipe
-          </button>
-        </div>
-        <p v-if="!ekipe.length" class="prazno">Dodaj ekipe: možeš zalijepiti cijeli popis, jedna ekipa po retku.</p>
-        <div v-else class="ekipe">
-          <div v-for="e in ekipeSortirane" :key="e.id" class="ekipa" :class="{ gotovo: e.fotkano }">
-            <button class="kvacica" :aria-pressed="!!e.fotkano" :aria-label="`${e.naziv}: ${e.fotkano ? 'fotkano' : 'nije fotkano'}`"
-                    @click="prebaci('turnir-ekipe', e, 'fotkano')">
-              <span class="material-icons">{{ e.fotkano ? 'check_circle' : 'radio_button_unchecked' }}</span>
-            </button>
-            <span class="ekipa-naziv">{{ e.naziv }}</span>
-            <button class="gumb-ikona obrisi malo" aria-label="Obriši ekipu" @click="pitajBrisanje('turnir-ekipe', e.id, `ekipu ${e.naziv}`)">
-              <span class="material-icons">close</span>
-            </button>
+      <details class="sekcija pregled-ekipa" :open="!timovi.length">
+        <summary class="sekcija-zaglavlje">
+          <h2>
+            <span class="material-icons strelica">chevron_right</span>
+            Službeno fotkanje: ekipe <span class="mutno">{{ timoviFotkani }} / {{ timovi.length }} fotkano</span>
+          </h2>
+          <label v-if="timovi.length" class="oznaka-kvacica malo-oznaka" @click.stop>
+            <input v-model="samoNefotkane" type="checkbox"> Samo nefotkane
+          </label>
+        </summary>
+        <p v-if="!timovi.length" class="prazno">Ekipe se pojave same kad uvezeš raspored. U utakmici koju fotkaš dodirni ekipu koju si fotkao.</p>
+        <div v-else class="kategorije-ekipa">
+          <div v-for="g in timoviPoKategorijama" :key="g.kategorija" class="kategorija-ekipa">
+            <h3 class="dan-naslov">{{ g.kategorija || 'Bez kategorije' }} <span class="mutno">{{ g.fotkano }} / {{ g.ukupno }}</span></h3>
+            <div class="ekipe">
+              <button v-for="t in g.timovi" :key="t.kljuc" type="button" class="ekipa ekipa-klik" :class="{ gotovo: t.fotkano }"
+                      :aria-pressed="t.fotkano"
+                      :title="t.fotke.length ? `Fotkano: ${t.fotke.map((f) => `${formatDatumKratko(f.datum)} ${f.vrijeme}`).join(', ')}` : (t.fotkano ? 'Označeno ručno' : 'Još nije fotkana')"
+                      @click="prebaciTim(t)">
+                <span class="material-icons kvacica-ikona">{{ t.fotkano ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                <span class="ekipa-naziv">{{ t.ime }}</span>
+                <span v-if="t.fotke.length" class="ekipa-datum">{{ formatDatumKratko(t.fotke[0].datum) }}</span>
+              </button>
+            </div>
+            <p v-if="!g.timovi.length" class="prazno sitno-prazno">Sve ekipe u ovoj kategoriji su fotkane.</p>
           </div>
         </div>
-      </div>
+      </details>
 
       <div class="sekcija">
         <div class="sekcija-zaglavlje">
@@ -111,22 +118,45 @@
         <p v-if="!utakmice.length" class="prazno">Još nema utakmica. Klikni <strong>Uvezi raspored</strong> (sa stranice turnira) ili <strong>Dodaj utakmicu</strong>.</p>
         <template v-else>
           <div v-for="dan in utakmicePoDanima" :key="dan.datum" class="dan">
-            <h3 class="dan-naslov">{{ formatDatumDug(dan.datum) }}</h3>
+            <div class="dan-zaglavlje">
+              <h3 class="dan-naslov">{{ formatDatumDug(dan.datum) }}</h3>
+              <span class="dan-statistika">
+                {{ dan.ekipa }} {{ [2, 3, 4].includes(dan.ekipa % 10) && ![12, 13, 14].includes(dan.ekipa % 100) ? 'ekipe' : 'ekipa' }} fotkano
+              </span>
+              <label class="fotki-dan" :class="{ dosta: fotkiDana(dan.datum) >= 30 }">
+                Fotki
+                <input type="number" min="0" inputmode="numeric" :value="fotkiDana(dan.datum) || ''" placeholder="0"
+                       aria-label="Broj predanih fotki taj dan" @change="spremiFotkiDana(dan.datum, $event.target.value)">
+                <span class="mutno">/ 30–40</span>
+              </label>
+            </div>
             <ul class="popis">
               <li v-for="u in dan.utakmice" :key="u.id" class="redak"
-                  :class="{ iskljuceno: !u.fotkam && !narudzbeUtakmice(u).length, naruceno: narudzbeUtakmice(u).length }">
+                  :class="{ iskljuceno: !u.fotkam && !u.fotkanaA && !u.fotkanaB && !narudzbeUtakmice(u).length, naruceno: narudzbeUtakmice(u).length }">
                 <div class="redak-glavno">
                   <strong>{{ u.vrijeme || '--:--' }} · {{ u.ekipaA || '?' }} – {{ u.ekipaB || '?' }}</strong>
                   <span v-if="u.kategorija || u.teren" class="mutno">{{ [u.kategorija, u.teren].filter(Boolean).join(' · ') }}</span>
+                  <div v-if="u.fotkam || u.fotkanaA || u.fotkanaB" class="ekipe-utakmice">
+                    <button v-for="str in ['A', 'B']" :key="str" class="ekipa-gumb" :class="{ gotovo: u[`fotkana${str}`] }"
+                            :aria-pressed="!!u[`fotkana${str}`]" :aria-label="`Fotkao sam ${u[`ekipa${str}`]}`"
+                            @click="prebaci('turnir-utakmice', u, `fotkana${str}`)">
+                      <span class="material-icons">{{ u[`fotkana${str}`] ? 'check_circle' : 'radio_button_unchecked' }}</span>
+                      {{ u[`ekipa${str}`] || '?' }}
+                    </button>
+                  </div>
                   <span v-for="n in narudzbeUtakmice(u)" :key="n.id" class="naruceno-oznaka" :class="n.placeno ? 'uspjeh' : 'opasnost'">
                     <span class="material-icons">photo_camera</span>
                     {{ n.ekipa }} naručila fotkanje · {{ n.placeno ? 'plaćeno' : 'nije plaćeno' }}
                   </span>
                 </div>
                 <div class="redak-desno">
-                  <button class="prekidac" :class="{ ukljuceno: u.fotkam }" @click="prebaci('turnir-utakmice', u, 'fotkam')">
+                  <span v-if="dan.prijedlog[u.id] && !u.fotkanaA && !u.fotkanaB" class="prijedlog-pol" title="Prijedlog: 2. poluvrijeme jedne pa 1. poluvrijeme iduće utakmice">
+                    {{ dan.prijedlog[u.id] }}. pol.
+                  </span>
+                  <button class="prekidac" :class="{ ukljuceno: u.fotkam }" :aria-label="u.fotkam ? 'Ne fotkam' : 'Fotkam'"
+                          @click="prebaci('turnir-utakmice', u, 'fotkam')">
                     <span class="material-icons">{{ u.fotkam ? 'photo_camera' : 'no_photography' }}</span>
-                    {{ u.fotkam ? 'Fotkam' : 'Ne fotkam' }}
+                    <span class="prekidac-tekst">{{ u.fotkam ? 'Fotkam' : 'Ne fotkam' }}</span>
                   </button>
                   <button class="gumb-ikona" aria-label="Uredi" @click="otvoriUtakmicu(u)"><span class="material-icons">edit</span></button>
                   <button class="gumb-ikona obrisi" aria-label="Obriši" @click="pitajBrisanje('turnir-utakmice', u.id, 'ovu utakmicu')"><span class="material-icons">delete</span></button>
@@ -150,8 +180,30 @@
           <div class="podaci"><h3>Napravljeno</h3><p class="iznos">{{ narudzbeGotove }} / {{ narudzbe.length }}</p></div>
         </div>
         <div class="kartica">
+          <div class="ikona"><span class="material-icons">payments</span></div>
+          <div class="podaci"><h3>Zarađeno (plaćeno)</h3><p class="iznos">{{ formatNovac(zaradaPlaceno) }}</p></div>
+        </div>
+        <div class="kartica">
           <div class="ikona"><span class="material-icons">money_off</span></div>
-          <div class="podaci"><h3>Nije plaćeno</h3><p class="iznos">{{ narudzbeNeplacene }}</p></div>
+          <div class="podaci">
+            <h3>Čeka uplatu</h3>
+            <p class="iznos">{{ formatNovac(zaradaNeplaceno) }}</p>
+            <span class="podnaslov">{{ narudzbeNeplacene }} {{ [2, 3, 4].includes(narudzbeNeplacene % 10) && ![12, 13, 14].includes(narudzbeNeplacene % 100) ? 'ekipe' : 'ekipa' }}</span>
+          </div>
+        </div>
+        <div class="kartica">
+          <div class="ikona"><span class="material-icons">sell</span></div>
+          <div class="podaci">
+            <h3>Cijena fotkanja</h3>
+            <div v-if="uredujeCijenu" class="satnica-uredi">
+              <input v-model.number="novaCijena" type="number" min="0" step="0.5" aria-label="Cijena fotkanja"
+                     @keyup.enter="spremiCijenu" @keyup.esc="uredujeCijenu = false">
+              <button class="gumb-ikona" aria-label="Spremi" @click="spremiCijenu"><span class="material-icons">check</span></button>
+            </div>
+            <button v-else class="iznos iznos-gumb" @click="urediCijenu">
+              {{ formatNovac(cijenaFotkanja) }} <span class="material-icons">edit</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -170,7 +222,7 @@
               <strong class="narudzba-naziv">{{ n.ekipa }}</strong>
               <button class="znacka-gumb" :class="n.placeno ? 'uspjeh' : 'opasnost'" @click="prebaci('turnir-narudzbe', n, 'placeno')">
                 <span class="material-icons">{{ n.placeno ? 'paid' : 'money_off' }}</span>
-                {{ n.placeno ? 'Plaćeno' : 'Nije plaćeno' }}
+                {{ formatNovac(cijenaNarudzbe(n)) }} · {{ n.placeno ? 'plaćeno' : 'nije plaćeno' }}
               </button>
             </div>
 
@@ -238,27 +290,6 @@
           <div class="akcije-forme">
             <button type="button" class="gumb-odustati" @click="formaSmjene = null">Odustani</button>
             <button type="submit" class="gumb-spremiti" :disabled="sprema">{{ formaSmjene.id ? 'Spremi' : 'Dodaj' }}</button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- ==================== PROZOR: DODAJ EKIPE ==================== -->
-    <div v-if="formaEkipa !== null" class="prekrivka-modala" @click="formaEkipa = null">
-      <div class="modal" role="dialog" aria-modal="true" @click.stop>
-        <div class="zaglavlje-modala">
-          <h3>Dodaj ekipe</h3>
-          <button aria-label="Zatvori" class="gumb-zatvaranja" @click="formaEkipa = null">&times;</button>
-        </div>
-        <form class="forma" @submit.prevent="spremiEkipe">
-          <div class="grupa-polja">
-            <label for="tur-ekipe">Jedna ekipa po retku</label>
-            <textarea id="tur-ekipe" v-model="formaEkipa" rows="8" placeholder="NK Istra&#10;HNK Rijeka&#10;..."></textarea>
-          </div>
-          <p class="mutno sitno">Ekipe koje već postoje se preskaču.</p>
-          <div class="akcije-forme">
-            <button type="button" class="gumb-odustati" @click="formaEkipa = null">Odustani</button>
-            <button type="submit" class="gumb-spremiti" :disabled="sprema || !noveEkipe.length">Dodaj {{ noveEkipe.length || '' }}</button>
           </div>
         </form>
       </div>
@@ -388,6 +419,10 @@
             </div>
           </div>
           <div class="grupa-polja">
+            <label for="tur-n-cijena">Cijena (€)</label>
+            <input id="tur-n-cijena" v-model="formaNarudzbe.cijena" type="number" min="0" step="0.5" :placeholder="String(cijenaFotkanja)">
+          </div>
+          <div class="grupa-polja">
             <label for="tur-n-nap">Napomena</label>
             <input id="tur-n-nap" v-model="formaNarudzbe.napomena" type="text" autocomplete="off">
           </div>
@@ -482,13 +517,15 @@ const promijeniDio = (id) => router.replace({ query: { ...route.query, dio: id }
 
 // ---------- podaci ----------
 const smjene = ref([]);
-const ekipe = ref([]);
+const dani = ref([]);
+const rucneEkipe = ref([]);
 const utakmice = ref([]);
 const narudzbe = ref([]);
 const satnica = ref(0);
+const cijenaFotkanja = ref(15);
 const ucitanih = ref(0);
 // sve četiri kolekcije su stigle
-const ucitava = computed(() => ucitanih.value < 4);
+const ucitava = computed(() => ucitanih.value < 5);
 const sprema = ref(false);
 
 const odjave = [];
@@ -505,11 +542,13 @@ const pretplati = (ime, cilj) => {
 };
 onMounted(() => {
   pretplati('turnir-sati', smjene);
-  pretplati('turnir-ekipe', ekipe);
+  pretplati('turnir-dani', dani);
+  pretplati('turnir-ekipe', rucneEkipe);
   pretplati('turnir-utakmice', utakmice);
   pretplati('turnir-narudzbe', narudzbe);
   odjave.push(onSnapshot(doc(db, 'turnir-postavke', 'glavno'), (d) => {
     satnica.value = Number(d.data()?.satnica) || 0;
+    cijenaFotkanja.value = d.data()?.cijenaFotkanja ?? 15;
   }));
 });
 onBeforeUnmount(() => odjave.forEach((o) => o()));
@@ -617,33 +656,73 @@ const spremiSmjenu = async () => {
 };
 
 // ==================== 2. EKIPE I RASPORED ====================
-const ekipeSortirane = computed(() => [...ekipe.value].sort((a, b) => (a.naziv || '').localeCompare(b.naziv || '', 'hr')));
-const ekipeFotkane = computed(() => ekipe.value.filter((e) => e.fotkano).length);
-
-const formaEkipa = ref(null);
-const otvoriEkipe = () => { formaEkipa.value = ''; };
-const noveEkipe = computed(() => {
-  if (formaEkipa.value === null) return [];
-  const postojece = new Set(ekipe.value.map((e) => normalizirajNaziv(e.naziv)));
-  const vidjene = new Set();
-  return formaEkipa.value.split('\n').map((r) => r.trim()).filter((r) => {
-    const k = normalizirajNaziv(r);
-    if (!k || postojece.has(k) || vidjene.has(k)) return false;
-    vidjene.add(k);
-    return true;
-  });
+// ---------- službeno fotkanje: koje su ekipe fotkane (označeno poluvrijeme u kojem igraju) ----------
+const kljucTima = (ime, kat) => `${normalizirajNaziv(ime)}|${normalizirajNaziv(osnovnaKategorija(kat))}`;
+const timovi = computed(() => {
+  const mapa = new Map();
+  [...utakmice.value]
+    .sort((a, b) => `${a.datum} ${a.vrijeme}`.localeCompare(`${b.datum} ${b.vrijeme}`))
+    .forEach((u) => {
+      ['A', 'B'].forEach((str) => {
+        const ime = u[`ekipa${str}`];
+        if (!ime) return;
+        const k = kljucTima(ime, u.kategorija);
+        if (!mapa.has(k)) mapa.set(k, { kljuc: k, ime: ime.trim(), kategorija: osnovnaKategorija(u.kategorija), fotke: [] });
+        if (u[`fotkana${str}`]) mapa.get(k).fotke.push({ datum: u.datum, vrijeme: u.vrijeme });
+      });
+    });
+  const rucno = new Set(rucneEkipe.value.filter((e) => e.fotkano).map((e) => decodeURIComponent(e.id)));
+  return [...mapa.values()].map((t) => ({ ...t, fotkano: t.fotke.length > 0 || rucno.has(t.kljuc) }));
 });
-const spremiEkipe = async () => {
-  sprema.value = true;
+const timoviFotkani = computed(() => timovi.value.filter((t) => t.fotkano).length);
+
+// Ekipu možeš označiti i ručno u popisu (npr. fotkao si je izvan rasporeda).
+// Ekipa je fotkana ako je označena ručno ili u nekoj utakmici.
+const idTima = (kljuc) => encodeURIComponent(kljuc);
+const prebaciTim = async (t) => {
   try {
-    await Promise.all(noveEkipe.value.map((naziv) =>
-      addDoc(collection(db, 'turnir-ekipe'), { naziv, fotkano: false, stvoreno: new Date().toISOString() })));
-    formaEkipa.value = null;
+    if (!t.fotkano) {
+      await setDoc(doc(db, 'turnir-ekipe', idTima(t.kljuc)), { ime: t.ime, kategorija: t.kategorija, fotkano: true }, { merge: true });
+      return;
+    }
+    // poništi: makni ručnu oznaku i oznake u utakmicama te ekipe
+    const promjene = [setDoc(doc(db, 'turnir-ekipe', idTima(t.kljuc)), { ime: t.ime, kategorija: t.kategorija, fotkano: false }, { merge: true })];
+    utakmice.value.forEach((u) => {
+      ['A', 'B'].forEach((str) => {
+        if (u[`fotkana${str}`] && u[`ekipa${str}`] && kljucTima(u[`ekipa${str}`], u.kategorija) === t.kljuc) {
+          promjene.push(updateDoc(doc(db, 'turnir-utakmice', u.id), { [`fotkana${str}`]: false }));
+        }
+      });
+    });
+    await Promise.all(promjene);
   } catch (e) {
     console.error(e);
-    obavijesti('Ekipe nisu spremljene.', 'greska');
-  } finally {
-    sprema.value = false;
+    obavijesti('Promjena nije spremljena.', 'greska');
+  }
+};
+const samoNefotkane = ref(false);
+const timoviPoKategorijama = computed(() => {
+  const grupe = new Map();
+  timovi.value.forEach((t) => {
+    if (!grupe.has(t.kategorija)) grupe.set(t.kategorija, []);
+    grupe.get(t.kategorija).push(t);
+  });
+  return [...grupe].sort(([a], [b]) => a.localeCompare(b, 'hr')).map(([kategorija, lista]) => ({
+    kategorija,
+    ukupno: lista.length,
+    fotkano: lista.filter((t) => t.fotkano).length,
+    timovi: lista.filter((t) => !samoNefotkane.value || !t.fotkano).sort((a, b) => a.ime.localeCompare(b.ime, 'hr'))
+  }));
+});
+
+// broj predanih fotki po danu (cilj 30-40)
+const fotkiDana = (datum) => Number(dani.value.find((d) => d.id === datum)?.fotki) || 0;
+const spremiFotkiDana = async (datum, vrijednost) => {
+  try {
+    await setDoc(doc(db, 'turnir-dani', datum), { fotki: Math.max(0, Number(vrijednost) || 0) }, { merge: true });
+  } catch (e) {
+    console.error(e);
+    obavijesti('Broj fotki nije spremljen.', 'greska');
   }
 };
 
@@ -668,7 +747,7 @@ const protivnik = (n, u) => (normalizirajNaziv(u.ekipaA) === normalizirajNaziv(n
 
 const svaImenaEkipa = computed(() => {
   const imena = new Map();
-  [...ekipe.value.map((e) => e.naziv), ...utakmice.value.flatMap((u) => [u.ekipaA, u.ekipaB])].forEach((ime) => {
+  utakmice.value.flatMap((u) => [u.ekipaA, u.ekipaB]).forEach((ime) => {
     const k = normalizirajNaziv(ime);
     if (k && !imena.has(k)) imena.set(k, ime.trim());
   });
@@ -732,10 +811,6 @@ const ekipeIzRasporeda = computed(() => {
       if (!mapa.has(normalizirajNaziv(oznaka))) mapa.set(normalizirajNaziv(oznaka), { oznaka, ime: ime.trim(), kategorija: kat });
     });
   });
-  ekipe.value.forEach((e) => {
-    const k = normalizirajNaziv(e.naziv);
-    if (k && ![...mapa.values()].some((o) => normalizirajNaziv(o.ime) === k)) mapa.set(k, { oznaka: e.naziv.trim(), ime: e.naziv.trim(), kategorija: '' });
-  });
   return [...mapa.values()].sort((a, b) => a.oznaka.localeCompare(b.oznaka, 'hr'));
 });
 // odabir s popisa upiše "Ime · Kategorija" -> razdvoji u ime ekipe i kategoriju
@@ -757,7 +832,16 @@ const utakmicePoDanima = computed(() => {
       if (!poDanu.has(k)) poDanu.set(k, []);
       poDanu.get(k).push(u);
     });
-  return [...poDanu].map(([datum, lista]) => ({ datum, utakmice: lista }));
+  return [...poDanu].map(([datum, lista]) => {
+    // prijedlog za službeno fotkanje: 2. poluvrijeme jedne utakmice pa 1. poluvrijeme iduće (izmjenjuju se ljudi)
+    const prijedlog = {};
+    lista.filter((u) => u.fotkam).forEach((u, i) => { prijedlog[u.id] = i % 2 === 0 ? 2 : 1; });
+    const fotkaneEkipe = new Set();
+    lista.forEach((u) => {
+      ['A', 'B'].forEach((str) => { if (u[`fotkana${str}`] && u[`ekipa${str}`]) fotkaneEkipe.add(kljucTima(u[`ekipa${str}`], u.kategorija)); });
+    });
+    return { datum, utakmice: lista, prijedlog, ekipa: fotkaneEkipe.size };
+  });
 });
 
 const formaUtakmice = ref(null);
@@ -784,6 +868,22 @@ const filterNarudzbi = ref('sve');
 const jeGotova = (n) => terminiNarudzbe(n).every((t) => !!n[t.polje]);
 const narudzbeGotove = computed(() => narudzbe.value.filter(jeGotova).length);
 const narudzbeNeplacene = computed(() => narudzbe.value.filter((n) => !n.placeno).length);
+const cijenaNarudzbe = (n) => (n.cijena === null || n.cijena === undefined || n.cijena === '' ? Number(cijenaFotkanja.value) || 0 : Number(n.cijena) || 0);
+const zaradaPlaceno = computed(() => narudzbe.value.filter((n) => n.placeno).reduce((z, n) => z + cijenaNarudzbe(n), 0));
+const zaradaNeplaceno = computed(() => narudzbe.value.filter((n) => !n.placeno).reduce((z, n) => z + cijenaNarudzbe(n), 0));
+const uredujeCijenu = ref(false);
+const novaCijena = ref(15);
+const urediCijenu = () => { novaCijena.value = cijenaFotkanja.value; uredujeCijenu.value = true; };
+const spremiCijenu = async () => {
+  const v = Math.max(0, Number(novaCijena.value) || 0);
+  uredujeCijenu.value = false;
+  try {
+    await setDoc(doc(db, 'turnir-postavke', 'glavno'), { cijenaFotkanja: v }, { merge: true });
+  } catch (e) {
+    console.error(e);
+    obavijesti('Cijena nije spremljena.', 'greska');
+  }
+};
 const narudzbeFiltrirane = computed(() => {
   let lista = narudzbe.value;
   if (filterNarudzbi.value === 'napraviti') lista = lista.filter((n) => !jeGotova(n));
@@ -796,19 +896,20 @@ const otvoriNarudzbu = (n = null) => {
   rucniDatum.value = !!(n && (n.datum1 || n.datum2));
   formaNarudzbe.value = n
     ? {
-        id: n.id, ekipa: n.ekipa || '', kategorija: n.kategorija || '', datum1: n.datum1 || '', vrijeme1: n.vrijeme1 || '', datum2: n.datum2 || '', vrijeme2: n.vrijeme2 || '',
+        id: n.id, cijena: n.cijena ?? '', ekipa: n.ekipa || '', kategorija: n.kategorija || '', datum1: n.datum1 || '', vrijeme1: n.vrijeme1 || '', datum2: n.datum2 || '', vrijeme2: n.vrijeme2 || '',
         kontaktIme: n.kontaktIme || '', kontaktMob: n.kontaktMob || '', napomena: n.napomena || '',
         napravljeno1: !!n.napravljeno1, napravljeno2: !!n.napravljeno2, placeno: !!n.placeno
       }
     : {
-        id: null, ekipa: '', kategorija: '', datum1: '', vrijeme1: '', datum2: '', vrijeme2: '',
+        id: null, cijena: '', ekipa: '', kategorija: '', datum1: '', vrijeme1: '', datum2: '', vrijeme2: '',
         kontaktIme: '', kontaktMob: '', napomena: '', napravljeno1: false, napravljeno2: false, placeno: false
       };
 };
 const spremiNarudzbu = async () => {
   const f = formaNarudzbe.value;
   const ok = await spremi('turnir-narudzbe', f.id, {
-    ekipa: f.ekipa.trim(), kategorija: f.kategorija, datum1: f.datum1, vrijeme1: f.vrijeme1, datum2: f.datum2, vrijeme2: f.datum2 ? f.vrijeme2 : '',
+    ekipa: f.ekipa.trim(), kategorija: f.kategorija,
+    cijena: f.cijena === '' || f.cijena === null ? null : Math.max(0, Number(f.cijena) || 0), datum1: f.datum1, vrijeme1: f.vrijeme1, datum2: f.datum2, vrijeme2: f.datum2 ? f.vrijeme2 : '',
     kontaktIme: f.kontaktIme.trim(), kontaktMob: f.kontaktMob.trim(), napomena: f.napomena.trim(),
     napravljeno1: f.napravljeno1, napravljeno2: f.datum2 ? f.napravljeno2 : false, placeno: f.placeno
   }, 'Ekipa nije spremljena.');
@@ -849,7 +950,7 @@ const spremiNarudzbu = async () => {
 }
 .sekcija-zaglavlje { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
 .sekcija-zaglavlje h2 { margin: 0; font-size: 1.1rem; font-weight: 600; color: var(--text-heading); }
-.sekcija-zaglavlje h2 .mutno { font-size: 0.8rem; font-weight: 500; margin-left: 6px; }
+.sekcija-zaglavlje h2 .mutno { font-size: 0.8rem; font-weight: 500; margin-left: 6px; white-space: nowrap; }
 
 .prazno { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
 .mutno { color: var(--text-muted); }
@@ -880,6 +981,45 @@ const spremiNarudzbu = async () => {
 .gumb-ikona.obrisi { color: var(--danger); }
 .gumb-ikona.malo { width: 26px; height: 26px; border: none; background: transparent; }
 .gumb-ikona.malo .material-icons { font-size: 16px; }
+
+/* službeno fotkanje */
+.pregled-ekipa > summary { list-style: none; cursor: pointer; margin-bottom: 0; }
+.pregled-ekipa > summary::-webkit-details-marker { display: none; }
+.pregled-ekipa[open] > summary { margin-bottom: 14px; }
+.pregled-ekipa h2 { display: flex; align-items: center; gap: 4px; }
+.strelica { font-size: 22px; color: var(--accent); transition: transform 0.15s ease; }
+.pregled-ekipa[open] .strelica { transform: rotate(90deg); }
+.malo-oznaka { margin: 0; font-size: 13px; }
+.kategorija-ekipa + .kategorija-ekipa { margin-top: 14px; }
+.kategorija-ekipa .dan-naslov .mutno { font-weight: 500; margin-left: 4px; }
+.ekipa-klik { cursor: pointer; font: inherit; text-align: left; width: 100%; }
+.ekipa-klik:hover { border-color: var(--border-color); }
+.kvacica-ikona { font-size: 18px; color: var(--text-muted); }
+.ekipa.gotovo .kvacica-ikona { color: var(--success, #3fb950); }
+.ekipa-datum { font-size: 0.72rem; color: var(--text-muted); flex-shrink: 0; }
+.sitno-prazno { font-size: 0.8rem; }
+.dan-zaglavlje { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; margin-bottom: 8px; }
+.dan-zaglavlje .dan-naslov { margin: 0; }
+.dan-statistika { font-size: 0.78rem; color: var(--text-muted); }
+.fotki-dan { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-muted); margin-left: auto; }
+.fotki-dan input {
+  width: 58px; padding: 4px 6px; border: 1px solid var(--border-color); border-radius: 6px;
+  background: var(--bg-page); color: var(--text-heading); font-size: 0.85rem; text-align: center;
+}
+.fotki-dan.dosta input { border-color: var(--success, #3fb950); color: var(--success, #3fb950); font-weight: 700; }
+.ekipe-utakmice { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.ekipa-gumb {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border-color); background: var(--bg-card); color: var(--text-heading); font-size: 0.8rem; font-weight: 600;
+  max-width: 100%; text-align: left;
+}
+.ekipa-gumb .material-icons { font-size: 16px; color: var(--text-muted); flex-shrink: 0; }
+.ekipa-gumb.gotovo { border-color: var(--success, #3fb950); color: var(--success, #3fb950); }
+.ekipa-gumb.gotovo .material-icons { color: var(--success, #3fb950); }
+.prijedlog-pol {
+  padding: 4px 8px; border-radius: 8px; border: 1px dashed var(--accent); color: var(--accent);
+  font-size: 0.75rem; font-weight: 700; white-space: nowrap;
+}
 
 /* ekipe */
 .ekipe { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
@@ -1015,6 +1155,9 @@ const spremiNarudzbu = async () => {
   .redak-desno { width: 100%; justify-content: flex-end; }
   .iznos-mali { margin-right: auto; text-align: left; min-width: 0; }
   .znacka { order: -1; }
+  .prekidac-tekst { display: none; }
+  .prekidac { padding: 6px 8px; }
+  .fotki-dan { margin-left: 0; }
   .grupa-vrijeme { flex-direction: column; gap: 0; }
   .grupa-vrijeme > div { margin-bottom: 16px; }
   .grupa-vrijeme > div:last-child { margin-bottom: 0; }
