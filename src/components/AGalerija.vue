@@ -307,6 +307,33 @@
         <p class="mali">Isti posjetitelj u 30 minuta se broji jednom. Ne bilježi se ime ni adresa, samo anonimna oznaka uređaja.</p>
       </section>
 
+      <!-- OCJENE KLIJENATA -->
+      <section class="sekcija">
+        <h2 class="sekcija-naslov"><span class="material-icons" aria-hidden="true">star</span>Ocjene klijenata</h2>
+        <template v-if="ocjene.length">
+          <div class="ocjena-sazetak">
+            <strong class="ocjena-prosjek">{{ prosjekOcjena }}</strong>
+            <span class="ocjena-zvjezdice" :aria-label="`Prosjek ${prosjekOcjena} od 5`">
+              <span v-for="n in 5" :key="n" class="material-icons" :class="{ puna: n <= Math.round(prosjekBroj) }" aria-hidden="true">star</span>
+            </span>
+            <span class="mali">{{ ocjene.length }} {{ ocjene.length === 1 ? 'ocjena' : ocjene.length < 5 ? 'ocjene' : 'ocjena' }}</span>
+          </div>
+          <ul class="ocjene-popis">
+            <li v-for="o in ocjene" :key="o.id" class="ocjena-stavka">
+              <div class="ocjena-red">
+                <span class="ocjena-zvjezdice male" :aria-label="`${o.zvjezdice} od 5`">
+                  <span v-for="n in 5" :key="n" class="material-icons" :class="{ puna: n <= o.zvjezdice }" aria-hidden="true">star</span>
+                </span>
+                <strong>{{ o.ime || 'Anonimno' }}</strong>
+                <span class="mali">{{ vrijeme(o.vrijeme) }} · {{ o.uredaj === 'mobitel' ? 'mobitel' : 'računalo' }}</span>
+              </div>
+              <p v-if="o.komentar" class="ocjena-komentar">{{ o.komentar }}</p>
+            </li>
+          </ul>
+        </template>
+        <p v-else class="mali">Još nema ocjena. Klijent na dnu galerije može dati 1–5 zvjezdica i ostaviti komentar.</p>
+      </section>
+
       <!-- OPASNO -->
       <section class="sekcija opasno">
         <h2 class="sekcija-naslov"><span class="material-icons" aria-hidden="true">warning</span>Brisanje galerije</h2>
@@ -392,7 +419,7 @@ import { useRoute, useRouter } from 'vue-router';
 import QRCode from 'qrcode';
 import AZaglavljeStranice from './AZaglavljeStranice.vue';
 import { db } from '@/services/firebase.js';
-import { doc, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, query, orderBy, onSnapshot, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { obavijesti } from '@/services/obavijest.js';
 import {
   uploadajFotke, popisFotki, obrisiFotke, postaviNaslovnu, noviToken, postaviPin, obrisiGaleriju, linkGalerije, GALERIJA_URL,
@@ -450,6 +477,10 @@ let prviPut = true;
 
 const link = computed(() => (g.value?.token ? linkGalerije(g.value.token) : ''));
 const refLink = computed(() => (g.value?.token ? linkGalerije(g.value.token, refIme.value) : ''));
+const ocjene = ref([]);
+const prosjekBroj = computed(() => (ocjene.value.length ? ocjene.value.reduce((z, o) => z + (Number(o.zvjezdice) || 0), 0) / ocjene.value.length : 0));
+const prosjekOcjena = computed(() => prosjekBroj.value.toLocaleString('hr-HR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+let odjavaOcjena = null;
 const stat = computed(() => ({ pregleda: 0, jedinstvenih: 0, preuzimanja: 0, zipova: 0, ...(g.value?.statistika || {}) }));
 const pregledaFotke = (id) => (g.value?.fotkaPregleda || {})[id] || 0;
 const preuzetaFotka = (id) => (g.value?.fotkaPreuzimanja || {})[id] || 0;
@@ -867,11 +898,17 @@ onMounted(() => {
     },
     (e) => { console.error('Greška pri učitavanju galerije:', e); ucitano.value = true; }
   );
+  odjavaOcjena = onSnapshot(
+    query(collection(db, 'galerije', gid, 'ocjene'), orderBy('vrijeme', 'desc')),
+    (snimka) => { ocjene.value = snimka.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })); },
+    (e) => console.error('Greška pri učitavanju ocjena:', e)
+  );
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', prije);
   if (odjava) odjava();
+  if (odjavaOcjena) odjavaOcjena();
 });
 </script>
 
@@ -1379,6 +1416,18 @@ onBeforeUnmount(() => {
   padding-top: var(--space-4);
   border-top: 1px solid var(--border-color);
 }
+
+/* ocjene klijenata */
+.ocjena-sazetak { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.ocjena-prosjek { font-size: 2rem; line-height: 1; }
+.ocjena-zvjezdice { display: inline-flex; color: var(--border-color); }
+.ocjena-zvjezdice .material-icons { font-size: 22px; }
+.ocjena-zvjezdice.male .material-icons { font-size: 16px; }
+.ocjena-zvjezdice .puna { color: #e0b44c; }
+.ocjene-popis { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ocjena-stavka { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 12px; }
+.ocjena-red { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ocjena-komentar { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* statistika */
 .brojke {

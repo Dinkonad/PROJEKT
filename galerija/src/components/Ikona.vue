@@ -15,6 +15,8 @@
     <template v-else-if="ime === 'lokot'"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></template>
     <template v-else-if="ime === 'strelica-dolje'"><path d="M6 9.5l6 6 6-6" /></template>
     <template v-else-if="ime === 'instagram'"><rect x="4" y="4" width="16" height="16" rx="4.5" /><circle cx="12" cy="12" r="3.6" /><circle cx="16.8" cy="7.2" r="0.6" fill="currentColor" /></template>
+    <template v-else-if="ime === 'zvijezda'"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z" /></template>
+    <template v-else-if="ime === 'zvijezda-puna'"><path d="M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.6L12 16.7l-5.1 2.7 1-5.6-4.1-4 5.7-.8z" fill="currentColor" /></template>
     <template v-else-if="ime === 'zoom'"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" /></template>
   </svg>
 </template>

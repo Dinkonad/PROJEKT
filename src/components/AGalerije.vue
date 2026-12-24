@@ -60,6 +60,7 @@
           <span><strong>{{ g.brojFotki || 0 }}</strong> fotki</span>
           <span><strong>{{ g.statistika?.pregleda || 0 }}</strong> pregleda</span>
           <span><strong>{{ g.statistika?.preuzimanja || 0 }}</strong> preuzimanja</span>
+          <span v-if="g.ocjena?.broj" class="galerija-ocjena" :title="`${g.ocjena.broj} ocjena`"><span class="material-icons" aria-hidden="true">star</span><strong>{{ (g.ocjena.zbroj / g.ocjena.broj).toLocaleString('hr-HR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}</strong> ({{ g.ocjena.broj }})</span>
         </div>
         <div class="galerija-oznake">
           <span v-if="g.preuzimanje === 'zakljucano'" class="oznaka"><span class="material-icons" aria-hidden="true">lock</span>Preuzimanje zaključano</span>
@@ -214,6 +215,8 @@ onBeforeUnmount(() => { if (odjava) odjava(); });
 </script>
 
 <style scoped>
+.galerija-ocjena { display: inline-flex; align-items: center; gap: 2px; }
+.galerija-ocjena .material-icons { font-size: 16px; color: #e0b44c; }
 .pohrana {
   margin: 0 0 var(--space-4);
   padding: var(--space-4);

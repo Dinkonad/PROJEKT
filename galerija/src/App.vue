@@ -89,6 +89,8 @@
       />
     </main>
 
+    <Ocjena :token="token" />
+
     <footer class="podnozje">
       <p class="marka">{{ marka }}</p>
       <p class="mala-napomena">
@@ -150,6 +152,7 @@ import SpremiUMapu from './components/SpremiUMapu.vue';
 import SpremiZip from './components/SpremiZip.vue';
 import { jeZaGaleriju, mozeSpremitiUGaleriju } from './mobilno.js';
 import Ikona from './components/Ikona.vue';
+import Ocjena from './components/Ocjena.vue';
 import { ucitajGaleriju, posaljiPin, dohvatiSlike, dohvatiPreuzimanje, dohvatiVideo, zabiljeziPogled, zabiljeziSrce, spremiPristup } from './api.js';
 
 const marka = import.meta.env.VITE_MARKA || 'Nagy Photos';
