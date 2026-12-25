@@ -1,6 +1,23 @@
 <template>
   <div class="turnir stranica">
     <AZaglavljeStranice naslov="Turnir" novac>
+      <template v-if="dio !== 'raspored' && !ucitava && prihodiTurnira">
+        <template v-if="prebaceno">
+          <span class="oznaka-prebaceno" :class="{ neplaceno: prihodiTurnira.some((p) => !p.placeno) }">
+            <span class="material-icons">{{ prihodiTurnira.some((p) => !p.placeno) ? 'pending' : 'check_circle' }}</span>
+            U Prihodima · {{ prihodiTurnira.some((p) => !p.placeno) ? 'Neplaćeno' : 'Plaćeno' }}
+          </span>
+          <button v-if="neplaceniPrihodDijela" class="gumb-sekundarni" :disabled="prebacuje" @click="oznaciPlacenim">
+            <span class="material-icons">payments</span> {{ dio === 'sati' ? 'Sati su plaćeni' : 'Sve ekipe platile' }}
+          </button>
+        </template>
+        <span v-else-if="danas() < KRAJ_TURNIRA" class="prebaci-zakljucano">
+          <span class="material-icons">lock</span> Prebacivanje u Prihode od {{ formatDatum(KRAJ_TURNIRA) }}
+        </span>
+        <button v-else class="gumb-sekundarni" :disabled="!stavkeZaPrihode.length" @click="potvrdaPrihoda = true">
+          <span class="material-icons">arrow_forward</span> Prebaci u Prihodi
+        </button>
+      </template>
       <button v-if="dio === 'sati'" class="gumb-dodaj" @click="otvoriSmjenu()">
         <span class="material-icons">add</span> Dodaj dan
       </button>
@@ -117,7 +134,26 @@
         </div>
         <p v-if="!utakmice.length" class="prazno">Još nema utakmica. Klikni <strong>Uvezi raspored</strong> (sa stranice turnira) ili <strong>Dodaj utakmicu</strong>.</p>
         <template v-else>
-          <div v-for="dan in utakmicePoDanima" :key="dan.datum" class="dan">
+          <div class="kalendar" role="group" aria-label="Odabir dana">
+            <span v-for="d in ['pon', 'uto', 'sri', 'čet', 'pet', 'sub', 'ned']" :key="d" class="kal-ime" aria-hidden="true">{{ d }}</span>
+            <template v-for="c in kalendar" :key="c.datum">
+              <button v-if="c.ukupno" type="button" class="kal-dan"
+                      :class="{ odabran: aktivniDan === c.datum, danas: c.datum === danas(), prosao: c.datum < danas() }"
+                      :aria-pressed="aktivniDan === c.datum" :aria-label="`${formatDatumDug(c.datum)}, utakmica: ${c.ukupno}, za fotkati: ${c.fotkam}`"
+                      @click="odabraniDan = c.datum">
+                <strong>{{ c.broj }}</strong>
+                <span class="kal-utakmica">{{ c.ukupno }} utk.</span>
+                <span class="kal-fotkam"><template v-if="c.fotkam"><span class="material-icons">photo_camera</span>{{ c.fotkam }}</template></span>
+              </button>
+              <span v-else class="kal-dan prazan" :class="{ danas: c.datum === danas() }"><strong>{{ c.broj }}</strong></span>
+            </template>
+          </div>
+          <div class="kal-ispod">
+            <span class="mutno sitno"><span class="material-icons">photo_camera</span> utakmice koje fotkaš</span>
+            <button v-if="utakmicePoDanima.some((d) => !d.datum)" type="button" class="filter" :class="{ aktivan: aktivniDan === '' }" @click="odabraniDan = ''">Bez datuma</button>
+            <button type="button" class="filter" :class="{ aktivan: aktivniDan === 'svi' }" :aria-pressed="aktivniDan === 'svi'" @click="odabraniDan = aktivniDan === 'svi' ? null : 'svi'">Svi dani</button>
+          </div>
+          <div v-for="dan in prikazaniDani" :key="dan.datum" class="dan">
             <div class="dan-zaglavlje">
               <h3 class="dan-naslov">{{ formatDatumDug(dan.datum) }}</h3>
               <span class="dan-statistika">
@@ -449,7 +485,7 @@
           <button aria-label="Zatvori" class="gumb-zatvaranja" @click="zatvoriUvoz">&times;</button>
         </div>
         <div class="forma">
-          <p class="mutno sitno uvod">Utakmice se preuzimaju sa stranice turnira (mnklapovci.hr). Ponovni uvoz osvježi vremena, a tvoje oznake Fotkam ostaju.</p>
+          <p class="mutno sitno uvod">Utakmice se preuzimaju sa stranice turnira (mnklapovci.hr). Ponovni uvoz osvježi promijenjene termine, a tvoje oznake ostaju.</p>
           <div v-if="uvoz.ucitava" class="loading-container malo"><span class="material-icons spinning">sync</span><p>{{ uvoz.poruka }}</p></div>
           <template v-else>
             <p v-if="uvoz.greska" class="greska">{{ uvoz.greska }}</p>
@@ -464,12 +500,43 @@
               </div>
             </template>
             <p v-if="uvoz.rezultat" class="uspjeh-poruka">{{ uvoz.rezultat }}</p>
+            <ul v-if="uvoz.promjene?.length" class="promjene-rasporeda">
+              <li v-for="x in uvoz.promjene" :key="x.id">
+                <strong>{{ x.naziv }}</strong><span v-if="x.fotkam" class="promjena-fotkam">Fotkam</span>
+                <span class="mutno sitno">{{ x.opis }}</span>
+              </li>
+            </ul>
           </template>
           <div class="akcije-forme">
             <button type="button" class="gumb-odustati" @click="zatvoriUvoz">{{ uvoz.rezultat ? 'Zatvori' : 'Odustani' }}</button>
             <button type="button" class="gumb-spremiti" :disabled="uvoz.ucitava || !uvoz.odabrani.length" @click="pokreniUvoz">
               Uvezi {{ uvoz.odabrani.length === 1 ? '1 dan' : `${uvoz.odabrani.length} dana` }}
             </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== PROZOR: PREBACI U PRIHODE ==================== -->
+    <div v-if="potvrdaPrihoda" class="prekrivka-modala" @click="potvrdaPrihoda = false">
+      <div class="modal" role="dialog" aria-modal="true" @click.stop>
+        <div class="zaglavlje-modala">
+          <h3>Prebaci u Prihodi</h3>
+          <button aria-label="Zatvori" class="gumb-zatvaranja" @click="potvrdaPrihoda = false">&times;</button>
+        </div>
+        <div class="forma">
+          <ul class="stavke-prihoda">
+            <li v-for="x in stavkeZaPrihode" :key="x.id">
+              <span>{{ x.opis }}<span class="mutno sitno">{{ x.placeno ? 'plaćeno' : 'nije plaćeno' }}</span></span>
+              <strong>{{ formatNovac(x.cijena) }}</strong>
+            </li>
+            <li class="ukupno"><span>Ukupno</span><strong>{{ formatNovac(stavkeZaPrihode.reduce((z, x) => z + x.cijena, 0)) }}</strong></li>
+          </ul>
+          <p v-if="ukupnoSati && !satnica" class="greska">Cijena po satu je 0 €, pa se radni sati neće prebaciti. Prvo je upiši u Radnim satima.</p>
+          <p class="mutno sitno">Provjeri jesu li upisani svi dani i sve ekipe. Ono što kasnije promijeniš u Turniru neće se promijeniti u Prihodima.</p>
+          <div class="akcije-forme">
+            <button type="button" class="gumb-odustati" @click="potvrdaPrihoda = false">Odustani</button>
+            <button type="button" class="gumb-spremiti" :disabled="prebacuje || !stavkeZaPrihode.length" @click="prebaciUPrihode">{{ prebacuje ? 'Prebacujem...' : 'Prebaci' }}</button>
           </div>
         </div>
       </div>
@@ -495,24 +562,25 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, addDoc, updateDoc, deleteDoc, setDoc, onSnapshot, query, where, writeBatch } from 'firebase/firestore';
 import { db } from '@/services/firebase.js';
 import { obavijesti } from '@/services/obavijest.js';
 import { prikaziNovac } from '@/store/privatnost.js';
 import AZaglavljeStranice from './AZaglavljeStranice.vue';
 import { satiIzmedu, formatSati, poredajNarudzbe, normalizirajNaziv, osnovnaKategorija, narudzbaUUtakmici } from '@/utils/turnir.js';
 import { dohvatiRaspored } from '@/services/turnir.js';
+import { javiWidgetu } from '@/services/widget.js';
 
 const route = useRoute();
 const router = useRouter();
 
 // ---------- dijelovi (tab ostaje u adresi, pa refresh ne vraća na prvi dio) ----------
 const tabovi = [
-  { id: 'sati', naziv: 'Radni sati', ikona: 'schedule' },
   { id: 'raspored', naziv: 'Ekipe i raspored', ikona: 'sports_soccer' },
-  { id: 'fotkanje', naziv: 'Fotkanje ekipa', ikona: 'photo_camera' }
+  { id: 'fotkanje', naziv: 'Fotkanje ekipa', ikona: 'photo_camera' },
+  { id: 'sati', naziv: 'Radni sati', ikona: 'schedule' }
 ];
-const dio = computed(() => (tabovi.some((t) => t.id === route.query.dio) ? route.query.dio : 'sati'));
+const dio = computed(() => (tabovi.some((t) => t.id === route.query.dio) ? route.query.dio : tabovi[0].id));
 const promijeniDio = (id) => router.replace({ query: { ...route.query, dio: id } });
 
 // ---------- podaci ----------
@@ -550,6 +618,11 @@ onMounted(() => {
     satnica.value = Number(d.data()?.satnica) || 0;
     cijenaFotkanja.value = d.data()?.cijenaFotkanja ?? 15;
   }));
+});
+onMounted(() => {
+  odjave.push(onSnapshot(query(collection(db, 'prihodi'), where('izTurnira', '==', true)), (snap) => {
+    prihodiTurnira.value = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  }, (e) => console.error('Prihodi turnira:', e)));
 });
 onBeforeUnmount(() => odjave.forEach((o) => o()));
 
@@ -763,9 +836,8 @@ const otvoriUvoz = async () => {
   try {
     const p = await dohvatiRaspored(danas());
     uvoz.value.dani = p.dani || [];
-    // zadano: prvi dan turnira koji još nije prošao
-    const iduci = uvoz.value.dani.find((d) => d >= danas()) || uvoz.value.dani[0];
-    uvoz.value.odabrani = iduci ? [iduci] : [];
+    // zadano: svi dani, jer organizator zna pomaknuti utakmice i na danima koji su već uvezeni
+    uvoz.value.odabrani = [...uvoz.value.dani];
     if (!uvoz.value.dani.length) uvoz.value.greska = 'Na stranici turnira nema dana s rasporedom.';
   } catch (e) {
     uvoz.value.greska = e.message;
@@ -778,21 +850,61 @@ const odaberiSveDane = (sve) => { uvoz.value.odabrani = sve ? [...uvoz.value.dan
 const pokreniUvoz = async () => {
   const u = uvoz.value;
   u.ucitava = true; u.greska = ''; u.rezultat = '';
-  const postojece = new Set(utakmice.value.map((x) => x.id));
-  let novih = 0; let osvjezenih = 0;
+  u.promjene = [];
+  const postojece = new Map(utakmice.value.map((x) => [x.id, x]));
+  const naStranici = new Set();
+  const sviDani = u.odabrani.length === u.dani.length;
+  let novih = 0;
   try {
+    // prvo se preuzmu svi dani, pa tek onda sprema: ako preuzimanje pukne, stari raspored ostaje cijeli
+    const preuzeto = [];
     for (const [i, datum] of [...u.odabrani].sort().entries()) {
       u.poruka = `Preuzimam ${formatDatumDug(datum)} (${i + 1} od ${u.odabrani.length})...`;
       const p = await dohvatiRaspored(datum);
-      await Promise.all((p.utakmice || []).map((m) => {
-        const id = `mnk-${m.izvorId}`;
-        const podaci = { datum, vrijeme: m.vrijeme, ekipaA: m.ekipaA, ekipaB: m.ekipaB, kategorija: m.kategorija, teren: m.teren, izvorId: m.izvorId };
-        if (postojece.has(id)) { osvjezenih += 1; return updateDoc(doc(db, 'turnir-utakmice', id), podaci); }
-        novih += 1;
-        return setDoc(doc(db, 'turnir-utakmice', id), { ...podaci, fotkam: false, stvoreno: new Date().toISOString() });
-      }));
+      // dan bez utakmica (npr. Božić) je u redu, osim ako smo za njega već imali raspored: tada stranica ne radi kako treba
+      if (!p.utakmice?.length && !utakmice.value.some((x) => x.datum === datum && x.id.startsWith('mnk-'))) continue;
+      if (!p.utakmice?.length) throw new Error(`za ${formatDatumDug(datum)} stranica nije vratila nijednu utakmicu, ništa nije promijenjeno.`);
+      p.utakmice.forEach((m) => preuzeto.push({ ...m, datum }));
     }
-    u.rezultat = `Gotovo: ${novih} novih utakmica${osvjezenih ? `, ${osvjezenih} osvježeno` : ''}.`;
+    u.poruka = 'Spremam raspored...';
+    const upisi = [];
+    preuzeto.forEach((m) => {
+      const id = `mnk-${m.izvorId}`;
+      naStranici.add(id);
+      const podaci = { datum: m.datum, vrijeme: m.vrijeme, ekipaA: m.ekipaA, ekipaB: m.ekipaB, kategorija: m.kategorija, teren: m.teren, izvorId: m.izvorId };
+      const staro = postojece.get(id);
+      if (!staro) {
+        novih += 1;
+        upisi.push(setDoc(doc(db, 'turnir-utakmice', id), { ...podaci, fotkam: false, stvoreno: new Date().toISOString() }));
+        return;
+      }
+      if (!Object.keys(podaci).some((k) => (staro[k] || '') !== (podaci[k] || ''))) return;
+      upisi.push(updateDoc(doc(db, 'turnir-utakmice', id), podaci));
+      const par = (x) => `${x.ekipaA} – ${x.ekipaB}`;
+      const termin = (x) => `${formatDatumKratko(x.datum)} ${x.vrijeme}`;
+      const opis = [];
+      if (termin(staro) !== termin(podaci)) opis.push(`${termin(staro)} → ${termin(podaci)}`);
+      if (par(staro) !== par(podaci)) opis.push(`prije: ${par(staro)}`);
+      if (!opis.length) opis.push('promijenjena kategorija ili dvorana');
+      u.promjene.push({ id, naziv: par(podaci), opis: opis.join(' · '), fotkam: !!staro.fotkam });
+    });
+    // utakmice kojih više nema na stranici: samo kad su uvezeni svi dani (inače je možda samo prebačena na drugi dan)
+    if (sviDani) {
+      postojece.forEach((x, id) => {
+        if (!id.startsWith('mnk-') || naStranici.has(id)) return;
+        const oznacena = x.fotkam || x.fotkanaA || x.fotkanaB;
+        if (!oznacena) upisi.push(deleteDoc(doc(db, 'turnir-utakmice', id)));
+        u.promjene.push({
+          id, naziv: `${x.ekipaA} – ${x.ekipaB}`, fotkam: !!x.fotkam,
+          opis: oznacena ? 'više nije u rasporedu, ostavljena jer si je označio' : 'više nije u rasporedu, maknuta'
+        });
+      });
+    }
+    await Promise.all(upisi);
+    u.promjene.sort((a, b) => Number(b.fotkam) - Number(a.fotkam));
+    u.rezultat = novih || u.promjene.length
+      ? `Gotovo: ${preuzeto.length} utakmica provjereno, novih ${novih}, promijenjenih ${u.promjene.length}.`
+      : `Raspored je već točan (${preuzeto.length} utakmica provjereno).`;
   } catch (e) {
     console.error(e);
     u.greska = `Uvoz nije uspio: ${e.message}`;
@@ -844,18 +956,48 @@ const utakmicePoDanima = computed(() => {
   });
 });
 
+// ---------- kalendar: tjedni u kojima ima utakmica, prikazuje se samo odabrani dan ----------
+const odabraniDan = ref(null); // null = automatski, 'svi' = svi dani, '' = utakmice bez datuma
+const aktivniDan = computed(() => {
+  const dani = utakmicePoDanima.value.map((d) => d.datum);
+  if (odabraniDan.value === 'svi' || dani.includes(odabraniDan.value)) return odabraniDan.value;
+  const sDatumom = dani.filter(Boolean);
+  return sDatumom.find((d) => d >= danas()) ?? sDatumom[sDatumom.length - 1] ?? '';
+});
+const prikazaniDani = computed(() => (aktivniDan.value === 'svi' ? utakmicePoDanima.value : utakmicePoDanima.value.filter((d) => d.datum === aktivniDan.value)));
+const kalendar = computed(() => {
+  const poDatumu = new Map(utakmicePoDanima.value.filter((d) => d.datum).map((d) => [d.datum, d.utakmice]));
+  const tjedni = new Map();
+  [...poDatumu.keys()].forEach((datum) => {
+    const pon = new Date(`${datum}T12:00:00`);
+    pon.setDate(pon.getDate() - ((pon.getDay() + 6) % 7));
+    const dani = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(pon);
+      d.setDate(d.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const lista = poDatumu.get(iso) || [];
+      return { datum: iso, broj: `${d.getDate()}.`, ukupno: lista.length, fotkam: lista.filter((u) => u.fotkam || narudzbeUtakmice(u).length).length };
+    });
+    tjedni.set(dani[0].datum, dani);
+  });
+  return [...tjedni.values()].flat();
+});
+
 const formaUtakmice = ref(null);
 const otvoriUtakmicu = (u = null) => {
   formaUtakmice.value = u
     ? { id: u.id, datum: u.datum || '', vrijeme: u.vrijeme || '', ekipaA: u.ekipaA || '', ekipaB: u.ekipaB || '', teren: u.teren || '', fotkam: !!u.fotkam }
-    : { id: null, datum: danas(), vrijeme: '', ekipaA: '', ekipaB: '', teren: '', fotkam: true };
+    : { id: null, datum: /^\d{4}-/.test(aktivniDan.value || '') ? aktivniDan.value : danas(), vrijeme: '', ekipaA: '', ekipaB: '', teren: '', fotkam: true };
 };
 const spremiUtakmicu = async () => {
   const f = formaUtakmice.value;
   const ok = await spremi('turnir-utakmice', f.id, {
     datum: f.datum, vrijeme: f.vrijeme, ekipaA: f.ekipaA.trim(), ekipaB: f.ekipaB.trim(), teren: f.teren.trim(), fotkam: f.fotkam
   }, 'Utakmica nije spremljena.');
-  if (ok) formaUtakmice.value = null;
+  if (ok) {
+    if (odabraniDan.value !== 'svi') odabraniDan.value = f.datum; // pokaži dan na kojem je spremljena utakmica
+    formaUtakmice.value = null;
+  }
 };
 
 // ==================== 3. FOTKANJE EKIPA ====================
@@ -915,9 +1057,101 @@ const spremiNarudzbu = async () => {
   }, 'Ekipa nije spremljena.');
   if (ok) formaNarudzbe.value = null;
 };
+
+// ==================== PREBACIVANJE U PRIHODE (na kraju turnira) ====================
+const KRAJ_TURNIRA = '2027-01-07'; // prije ovog dana prebacivanje je zaključano
+const prihodiTurnira = ref(null); // null dok se ne učitaju, da se gumb ne pokaže prerano
+const prebaceno = computed(() => (prihodiTurnira.value || []).length > 0);
+const potvrdaPrihoda = ref(false);
+const prebacuje = ref(false);
+const naCent = (v) => Math.round(v * 100) / 100;
+
+// Sati plaća organizator, a ekipe svaka za sebe: zato su odvojeni prihodi, da plaćeno/neplaćeno bude točno.
+// ID-evi su stalni, pa se isti prihod ne može upisati dvaput.
+const stavkeZaPrihode = computed(() => [
+  { id: 'turnir-2026-sati', opis: `Radni sati (${formatSati(ukupnoSati.value)})`, nazivEventa: 'Turnir Lapovci: radni sati', imeIPrezime: 'Turnir Lapovci', cijena: naCent(ukupnoZarada.value), placeno: false },
+  { id: 'turnir-2026-ekipe-placeno', opis: 'Fotkanje ekipa', nazivEventa: 'Turnir Lapovci: fotkanje ekipa', imeIPrezime: 'Ekipe s turnira', cijena: naCent(zaradaPlaceno.value), placeno: true },
+  { id: 'turnir-2026-ekipe-neplaceno', opis: 'Fotkanje ekipa', nazivEventa: 'Turnir Lapovci: fotkanje ekipa (čeka uplatu)', imeIPrezime: 'Ekipe s turnira', cijena: naCent(zaradaNeplaceno.value), placeno: false }
+].filter((x) => x.cijena > 0));
+
+const prebaciUPrihode = async () => {
+  if (prebacuje.value || prebaceno.value || !stavkeZaPrihode.value.length || danas() < KRAJ_TURNIRA) return;
+  prebacuje.value = true;
+  try {
+    const pocetak = [...smjene.value, ...utakmice.value].map((x) => x.datum).filter(Boolean).sort()[0] || KRAJ_TURNIRA;
+    const upis = writeBatch(db); // sve ili ništa
+    stavkeZaPrihode.value.forEach(({ id, nazivEventa, imeIPrezime, cijena, placeno }) => {
+      upis.set(doc(db, 'prihodi', id), {
+        nazivEventa, imeIPrezime, cijena, placeno,
+        datumSnimanja: pocetak, datumZavrsetak: KRAJ_TURNIRA,
+        putniTrosak: 0, danoBratu: 0, suradnici: [], lokacija: '', izTurnira: true
+      });
+    });
+    await upis.commit();
+    potvrdaPrihoda.value = false;
+    javiWidgetu();
+    obavijesti('Turnir je prebačen u Prihode.');
+  } catch (e) {
+    console.error(e);
+    obavijesti('Prebacivanje u Prihode nije uspjelo.', 'greska');
+  } finally {
+    prebacuje.value = false;
+  }
+};
+
+const neplaceniPrihodDijela = computed(() => (prihodiTurnira.value || []).find((p) =>
+  !p.placeno && p.id === (dio.value === 'sati' ? 'turnir-2026-sati' : 'turnir-2026-ekipe-neplaceno')));
+const oznaciPlacenim = async () => {
+  const prihod = neplaceniPrihodDijela.value;
+  if (!prihod || prebacuje.value) return;
+  prebacuje.value = true;
+  try {
+    await updateDoc(doc(db, 'prihodi', prihod.id), { placeno: true });
+    javiWidgetu();
+    obavijesti('Označeno kao plaćeno u Prihodima.');
+  } catch (e) {
+    console.error(e);
+    obavijesti('Promjena nije spremljena.', 'greska');
+  } finally {
+    prebacuje.value = false;
+  }
+};
 </script>
 
 <style scoped>
+.oznaka-prebaceno, .prebaci-zakljucano { display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem; font-weight: 500; color: var(--success); }
+.oznaka-prebaceno.neplaceno { color: var(--danger); }
+.prebaci-zakljucano { color: var(--text-muted); }
+.oznaka-prebaceno .material-icons, .prebaci-zakljucano .material-icons { font-size: 18px; }
+.stavke-prihoda { list-style: none; margin: 0 0 12px; padding: 0; }
+.stavke-prihoda li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-color); }
+.stavke-prihoda .mutno { display: block; }
+.stavke-prihoda strong { white-space: nowrap; }
+.stavke-prihoda .ukupno { border-bottom: none; color: var(--accent); }
+.kalendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.kal-ime { text-align: center; font-size: 0.72rem; color: var(--text-muted); }
+.kal-dan {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 68px; padding: 6px 2px;
+  border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-card); color: var(--text-heading); font: inherit; line-height: 1.15; cursor: pointer;
+}
+.kal-dan strong { font-size: 1.05rem; }
+.kal-dan.prazan { border-color: transparent; background: none; color: var(--text-muted); opacity: 0.55; cursor: default; }
+.kal-dan.prosao:not(.odabran) { opacity: 0.6; }
+.kal-dan.danas strong { text-decoration: underline; text-underline-offset: 3px; }
+button.kal-dan:hover { border-color: var(--accent); }
+button.kal-dan:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kal-utakmica { font-size: 0.7rem; white-space: nowrap; color: var(--text-muted); }
+.kal-fotkam { display: inline-flex; align-items: center; gap: 2px; min-height: 14px; font-size: 0.75rem; font-weight: 700; color: var(--accent); }
+.kal-fotkam .material-icons { font-size: 14px; }
+.kal-dan.odabran { background: var(--accent); border-color: var(--accent); }
+.kal-dan.odabran, .kal-dan.odabran .kal-utakmica, .kal-dan.odabran .kal-fotkam { color: var(--on-accent); }
+.kal-ispod { display: flex; align-items: center; gap: 8px; margin: 10px 0 18px; }
+.kal-ispod .mutno { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
+.kal-ispod .material-icons { font-size: 15px; }
+.promjene-rasporeda { list-style: none; margin: 10px 0 0; padding: 0; max-height: 260px; overflow-y: auto; display: grid; gap: 8px; }
+.promjene-rasporeda li { padding: 8px 10px; border: 1px solid var(--border-color); border-radius: 10px; overflow-wrap: anywhere; }
+.promjene-rasporeda .mutno { display: block; }
+.promjena-fotkam { margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--accent, #b8860b); }
 .turnir { font-family: var(--font-sans); }
 
 .tabovi { margin-bottom: 18px; }
