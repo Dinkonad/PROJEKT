@@ -264,14 +264,14 @@
 
             <div class="termini">
               <button v-for="t in terminiNarudzbe(n)" :key="t.polje" class="termin" :class="{ gotovo: n[t.polje] }"
-                      :title="t.izRasporeda ? 'Datum iz rasporeda' : ''" @click="prebaci('turnir-narudzbe', n, t.polje)">
+                      :title="t.izRasporeda ? 'Datum iz rasporeda' : ''" @click="prebaci('turnir-narudzbe', n, t.polje, { terminiOd: terminiOd(n) })">
                 <span class="material-icons">{{ n[t.polje] ? 'check_circle' : 'radio_button_unchecked' }}</span>
                 {{ t.datum ? formatDatum(t.datum) : 'Bez datuma' }}<template v-if="t.vrijeme"> · {{ t.vrijeme }}</template>
                 <span v-if="t.izRasporeda" class="iz-rasporeda">raspored</span>
               </button>
             </div>
 
-            <div v-if="utakmiceNarudzbe(n).length" class="u-rasporedu">
+            <div v-if="!jeGotova(n) && utakmiceNarudzbe(n).length" class="u-rasporedu">
               <span class="material-icons">event</span>
               <span>U rasporedu:
                 <template v-for="(u, i) in utakmiceNarudzbe(n)" :key="u.id">{{ i ? ', ' : ' ' }}<strong>{{ formatDatumKratko(u.datum) }} {{ u.vrijeme }}</strong> protiv {{ protivnik(n, u) }}</template>
@@ -403,7 +403,7 @@
 
           <div v-if="formaNarudzbe.ekipa.trim()" class="iz-rasporeda-okvir">
             <template v-if="utakmiceNarudzbe(formaNarudzbe).length">
-              <strong><span class="material-icons">event</span> Utakmice iz rasporeda</strong>
+              <strong><span class="material-icons">event</span> Naredne utakmice</strong>
               <ul>
                 <li v-for="u in utakmiceNarudzbe(formaNarudzbe)" :key="u.id">
                   {{ formatDatumKratko(u.datum) }} {{ u.vrijeme }} · protiv {{ protivnik(formaNarudzbe, u) }}
@@ -415,6 +415,7 @@
               </small>
               <small v-else class="mutno">Datumi se uzimaju sami iz rasporeda, ne moraš ih upisivati.</small>
             </template>
+            <span v-else-if="kategorijeEkipe(formaNarudzbe).length" class="mutno">Ova ekipa nema više utakmica u rasporedu. Kad se upiše nova, pojavit će se sama, ili upiši datum ručno.</span>
             <span v-else class="mutno">Ova ekipa nije u rasporedu. Upiši datum ručno.</span>
           </div>
 
@@ -647,9 +648,9 @@ const formatDatumKratko = (iso) => {
 };
 const telefonZaLink = (t) => String(t).replace(/[^\d+]/g, '');
 
-const prebaci = async (kolekcija, stavka, polje) => {
+const prebaci = async (kolekcija, stavka, polje, uz = {}) => {
   try {
-    await updateDoc(doc(db, kolekcija, stavka.id), { [polje]: !stavka[polje] });
+    await updateDoc(doc(db, kolekcija, stavka.id), { [polje]: !stavka[polje], ...uz });
   } catch (e) {
     console.error(e);
     obavijesti('Promjena nije spremljena.', 'greska');
@@ -802,9 +803,22 @@ const spremiFotkiDana = async (datum, vrijednost) => {
 const utakmiceFotkam = computed(() => utakmice.value.filter((u) => u.fotkam || narudzbeUtakmice(u).length).length);
 
 // ekipe koje su naručile fotkanje (3. dio) -> oznaka u rasporedu, i obrnuto: utakmice te ekipe u 3. dijelu
-const narudzbeUtakmice = (u) => narudzbe.value.filter((n) => narudzbaUUtakmici(n, u));
+// Ekipi se računaju samo utakmice koje u trenutku dodavanja nisu bile gotove (ne "od sada", jer bi se
+// inače nakon svake odigrane utakmice kvačica "napravljeno" premjestila na iduću).
+const TRAJANJE_UTAKMICE = 35; // min; utakmica koja još traje može se fotkati
+const lokalnoVrijeme = (d) => {
+  const dva = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${dva(d.getMonth() + 1)}-${dva(d.getDate())} ${dva(d.getHours())}:${dva(d.getMinutes())}`;
+};
+const granicaTermina = (trenutak) => lokalnoVrijeme(new Date(new Date(trenutak).getTime() - TRAJANJE_UTAKMICE * 60000));
+// Starije narudžbe nemaju terminiOd: uzmi vrijeme dodavanja, osim ako su već označene (kvačica pripada staroj utakmici).
+const terminiOd = (n) => n.terminiOd ?? (n.napravljeno1 || n.napravljeno2 || !n.stvoreno ? '' : granicaTermina(n.stvoreno));
+const nijeProslo = (n, u) => !u.datum || `${u.datum} ${u.vrijeme || '23:59'}` >= terminiOd(n);
+// Ekipa kojoj su označeni svi termini je odrađena i više se ne ističe u rasporedu.
+const narudzbeZaRaspored = computed(() => narudzbe.value.filter((n) => !jeGotova(n)));
+const narudzbeUtakmice = (u) => narudzbeZaRaspored.value.filter((n) => narudzbaUUtakmici(n, u) && nijeProslo(n, u));
 const utakmiceNarudzbe = (n) => [...utakmice.value]
-  .filter((u) => narudzbaUUtakmici(n, u))
+  .filter((u) => narudzbaUUtakmici(n, u) && nijeProslo(n, u))
   .sort((a, b) => `${a.datum} ${a.vrijeme}`.localeCompare(`${b.datum} ${b.vrijeme}`));
 // Termini za kvačice "napravljeno": upisani datumi, a gdje datum nije upisan, utakmice iz rasporeda.
 const terminiNarudzbe = (n) => {
@@ -1038,19 +1052,19 @@ const otvoriNarudzbu = (n = null) => {
   rucniDatum.value = !!(n && (n.datum1 || n.datum2));
   formaNarudzbe.value = n
     ? {
-        id: n.id, cijena: n.cijena ?? '', ekipa: n.ekipa || '', kategorija: n.kategorija || '', datum1: n.datum1 || '', vrijeme1: n.vrijeme1 || '', datum2: n.datum2 || '', vrijeme2: n.vrijeme2 || '',
+        id: n.id, terminiOd: terminiOd(n), cijena: n.cijena ?? '', ekipa: n.ekipa || '', kategorija: n.kategorija || '', datum1: n.datum1 || '', vrijeme1: n.vrijeme1 || '', datum2: n.datum2 || '', vrijeme2: n.vrijeme2 || '',
         kontaktIme: n.kontaktIme || '', kontaktMob: n.kontaktMob || '', napomena: n.napomena || '',
         napravljeno1: !!n.napravljeno1, napravljeno2: !!n.napravljeno2, placeno: !!n.placeno
       }
     : {
-        id: null, cijena: '', ekipa: '', kategorija: '', datum1: '', vrijeme1: '', datum2: '', vrijeme2: '',
+        id: null, terminiOd: granicaTermina(new Date()), cijena: '', ekipa: '', kategorija: '', datum1: '', vrijeme1: '', datum2: '', vrijeme2: '',
         kontaktIme: '', kontaktMob: '', napomena: '', napravljeno1: false, napravljeno2: false, placeno: false
       };
 };
 const spremiNarudzbu = async () => {
   const f = formaNarudzbe.value;
   const ok = await spremi('turnir-narudzbe', f.id, {
-    ekipa: f.ekipa.trim(), kategorija: f.kategorija,
+    ekipa: f.ekipa.trim(), kategorija: f.kategorija, terminiOd: f.terminiOd,
     cijena: f.cijena === '' || f.cijena === null ? null : Math.max(0, Number(f.cijena) || 0), datum1: f.datum1, vrijeme1: f.vrijeme1, datum2: f.datum2, vrijeme2: f.datum2 ? f.vrijeme2 : '',
     kontaktIme: f.kontaktIme.trim(), kontaktMob: f.kontaktMob.trim(), napomena: f.napomena.trim(),
     napravljeno1: f.napravljeno1, napravljeno2: f.datum2 ? f.napravljeno2 : false, placeno: f.placeno
