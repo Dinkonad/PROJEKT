@@ -401,6 +401,14 @@
             </select>
           </div>
 
+          <div class="grupa-polja">
+            <span id="tur-n-broj" class="naslov-polja">Koliko utakmica fotkaš</span>
+            <div class="broj-utakmica" role="group" aria-labelledby="tur-n-broj">
+              <button v-for="b in NAJVISE_UTAKMICA" :key="b" type="button" class="filter" :class="{ aktivan: formaNarudzbe.brojUtakmica === b }"
+                      :aria-pressed="formaNarudzbe.brojUtakmica === b" @click="formaNarudzbe.brojUtakmica = b">{{ b }}</button>
+            </div>
+          </div>
+
           <div v-if="formaNarudzbe.ekipa.trim()" class="iz-rasporeda-okvir">
             <template v-if="utakmiceNarudzbe(formaNarudzbe).length">
               <strong><span class="material-icons">event</span> Naredne utakmice</strong>
@@ -412,6 +420,9 @@
               </ul>
               <small v-if="!formaNarudzbe.kategorija && kategorijeEkipe(formaNarudzbe).length > 1" class="upozorenje-tekst">
                 Ekipa s tim imenom igra u više kategorija ({{ kategorijeEkipe(formaNarudzbe).length }}). Odaberi kategoriju gore.
+              </small>
+              <small v-else-if="terminiNarudzbe(formaNarudzbe).some((t) => !t.datum)" class="mutno">
+                U rasporedu ih zasad nema toliko. Ostale se pojave same kad uvezeš noviji raspored.
               </small>
               <small v-else class="mutno">Datumi se uzimaju sami iz rasporeda, ne moraš ih upisivati.</small>
             </template>
@@ -433,7 +444,7 @@
                 <input id="tur-n-v1" v-model="formaNarudzbe.vrijeme1" type="time">
               </div>
             </div>
-            <div class="grupa-polja grupa-vrijeme">
+            <div v-if="formaNarudzbe.brojUtakmica > 1" class="grupa-polja grupa-vrijeme">
               <div>
                 <label for="tur-n-d2">2. datum (nije obavezno)</label>
                 <input id="tur-n-d2" v-model="formaNarudzbe.datum2" type="date">
@@ -814,22 +825,54 @@ const granicaTermina = (trenutak) => lokalnoVrijeme(new Date(new Date(trenutak).
 // Starije narudžbe nemaju terminiOd: uzmi vrijeme dodavanja, osim ako su već označene (kvačica pripada staroj utakmici).
 const terminiOd = (n) => n.terminiOd ?? (n.napravljeno1 || n.napravljeno2 || !n.stvoreno ? '' : granicaTermina(n.stvoreno));
 const nijeProslo = (n, u) => !u.datum || `${u.datum} ${u.vrijeme || '23:59'}` >= terminiOd(n);
-// Ekipa kojoj su označeni svi termini je odrađena i više se ne ističe u rasporedu.
-const narudzbeZaRaspored = computed(() => narudzbe.value.filter((n) => !jeGotova(n)));
-const narudzbeUtakmice = (u) => narudzbeZaRaspored.value.filter((n) => narudzbaUUtakmici(n, u) && nijeProslo(n, u));
-const utakmiceNarudzbe = (n) => [...utakmice.value]
-  .filter((u) => narudzbaUUtakmici(n, u) && nijeProslo(n, u))
-  .sort((a, b) => `${a.datum} ${a.vrijeme}`.localeCompare(`${b.datum} ${b.vrijeme}`));
+// Koliko utakmica te ekipe fotkaš (odabere se kod dodavanja ili uređivanja). Starije narudžbe to nemaju (0):
+// njima se ističu sve naredne utakmice, uz najviše dvije kvačice.
+const NAJVISE_UTAKMICA = 4;
+const brojUtakmica = (n) => Math.min(NAJVISE_UTAKMICA, Math.max(0, Math.floor(Number(n.brojUtakmica) || 0)));
+// upisani datumi: 1. i 2. termin (null = uzima se iz rasporeda)
+const rucniTermini = (n) => [
+  n.datum1 ? { datum: n.datum1, vrijeme: n.vrijeme1 } : null,
+  n.datum2 ? { datum: n.datum2, vrijeme: n.vrijeme2 } : null
+];
+// utakmice iz rasporeda koje se računaju toj narudžbi: samo onoliko narednih koliko fotkaš
+const utakmiceNarudzbe = (n) => {
+  const sve = utakmice.value
+    .filter((u) => narudzbaUUtakmici(n, u) && nijeProslo(n, u))
+    .sort((a, b) => `${a.datum} ${a.vrijeme}`.localeCompare(`${b.datum} ${b.vrijeme}`));
+  const broj = brojUtakmica(n);
+  if (!broj) return sve;
+  const rucni = rucniTermini(n).slice(0, broj).filter(Boolean);
+  const datumi = new Set(rucni.map((t) => t.datum));
+  const ostale = new Set(sve.filter((u) => !datumi.has(u.datum)).slice(0, broj - rucni.length));
+  return sve.filter((u) => datumi.has(u.datum) || ostale.has(u));
+};
 // Termini za kvačice "napravljeno": upisani datumi, a gdje datum nije upisan, utakmice iz rasporeda.
+// Kad je broj utakmica odabran, termina je točno toliko (i kad neka utakmica još nije u rasporedu).
 const terminiNarudzbe = (n) => {
-  const izRasporeda = utakmiceNarudzbe(n);
-  const t1 = n.datum1 ? { datum: n.datum1, vrijeme: n.vrijeme1 } : izRasporeda[0] ? { ...izRasporeda[0], izRasporeda: true } : { datum: '' };
-  const termini = [{ polje: 'napravljeno1', datum: t1.datum, vrijeme: t1.vrijeme, izRasporeda: !!t1.izRasporeda }];
-  const ostale = n.datum1 ? izRasporeda.filter((u) => u.datum !== n.datum1) : izRasporeda.slice(1);
-  const t2 = n.datum2 ? { datum: n.datum2, vrijeme: n.vrijeme2 } : ostale[0] ? { ...ostale[0], izRasporeda: true } : null;
-  if (t2) termini.push({ polje: 'napravljeno2', datum: t2.datum, vrijeme: t2.vrijeme, izRasporeda: !!t2.izRasporeda });
+  const broj = brojUtakmica(n);
+  const rucni = rucniTermini(n);
+  const datumi = rucni.slice(0, broj || 2).filter(Boolean).map((t) => t.datum);
+  const slobodne = utakmiceNarudzbe(n).filter((u) => !datumi.includes(u.datum));
+  const termini = [];
+  for (let i = 0; i < (broj || 2); i++) {
+    const r = rucni[i];
+    const u = r ? null : slobodne.shift();
+    if (!broj && i && !r && !u) break;
+    const t = r || u || { datum: '' };
+    termini.push({ polje: `napravljeno${i + 1}`, datum: t.datum, vrijeme: t.vrijeme, izRasporeda: !!u });
+  }
   return termini;
 };
+// Ekipa kojoj su označeni svi termini je odrađena i više se ne ističe u rasporedu.
+const narudzbePoUtakmici = computed(() => {
+  const mapa = new Map();
+  narudzbe.value.filter((n) => !jeGotova(n)).forEach((n) => utakmiceNarudzbe(n).forEach((u) => {
+    if (!mapa.has(u.id)) mapa.set(u.id, []);
+    mapa.get(u.id).push(n);
+  }));
+  return mapa;
+});
+const narudzbeUtakmice = (u) => narudzbePoUtakmici.value.get(u.id) || [];
 const protivnik = (n, u) => (normalizirajNaziv(u.ekipaA) === normalizirajNaziv(n.ekipa) ? u.ekipaB : u.ekipaA);
 
 const svaImenaEkipa = computed(() => {
@@ -1054,11 +1097,12 @@ const otvoriNarudzbu = (n = null) => {
     ? {
         id: n.id, terminiOd: terminiOd(n), cijena: n.cijena ?? '', ekipa: n.ekipa || '', kategorija: n.kategorija || '', datum1: n.datum1 || '', vrijeme1: n.vrijeme1 || '', datum2: n.datum2 || '', vrijeme2: n.vrijeme2 || '',
         kontaktIme: n.kontaktIme || '', kontaktMob: n.kontaktMob || '', napomena: n.napomena || '',
-        napravljeno1: !!n.napravljeno1, napravljeno2: !!n.napravljeno2, placeno: !!n.placeno
+        napravljeno1: !!n.napravljeno1, napravljeno2: !!n.napravljeno2, napravljeno3: !!n.napravljeno3, napravljeno4: !!n.napravljeno4,
+        brojUtakmica: brojUtakmica(n) || terminiNarudzbe(n).length, placeno: !!n.placeno
       }
     : {
         id: null, terminiOd: granicaTermina(new Date()), cijena: '', ekipa: '', kategorija: '', datum1: '', vrijeme1: '', datum2: '', vrijeme2: '',
-        kontaktIme: '', kontaktMob: '', napomena: '', napravljeno1: false, napravljeno2: false, placeno: false
+        kontaktIme: '', kontaktMob: '', napomena: '', napravljeno1: false, napravljeno2: false, napravljeno3: false, napravljeno4: false, brojUtakmica: 1, placeno: false
       };
 };
 const spremiNarudzbu = async () => {
@@ -1067,7 +1111,8 @@ const spremiNarudzbu = async () => {
     ekipa: f.ekipa.trim(), kategorija: f.kategorija, terminiOd: f.terminiOd,
     cijena: f.cijena === '' || f.cijena === null ? null : Math.max(0, Number(f.cijena) || 0), datum1: f.datum1, vrijeme1: f.vrijeme1, datum2: f.datum2, vrijeme2: f.datum2 ? f.vrijeme2 : '',
     kontaktIme: f.kontaktIme.trim(), kontaktMob: f.kontaktMob.trim(), napomena: f.napomena.trim(),
-    napravljeno1: f.napravljeno1, napravljeno2: f.datum2 ? f.napravljeno2 : false, placeno: f.placeno
+    brojUtakmica: f.brojUtakmica,
+    napravljeno1: f.napravljeno1, napravljeno2: f.napravljeno2, napravljeno3: f.napravljeno3, napravljeno4: f.napravljeno4, placeno: f.placeno
   }, 'Ekipa nije spremljena.');
   if (ok) formaNarudzbe.value = null;
 };
@@ -1367,7 +1412,9 @@ button.kal-dan:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .gumb-zatvaranja { background: transparent; color: var(--text-heading); border: none; font-size: 22px; cursor: pointer; }
 .forma { padding: 20px; }
 .grupa-polja { margin-bottom: 16px; }
-.grupa-polja label { display: block; margin-bottom: 6px; font-weight: 500; color: var(--text-heading); font-size: 14px; }
+.grupa-polja label, .naslov-polja { display: block; margin-bottom: 6px; font-weight: 500; color: var(--text-heading); font-size: 14px; }
+.broj-utakmica { display: flex; gap: 8px; }
+.broj-utakmica .filter { flex: 1; min-height: 40px; }
 .grupa-polja input, .grupa-polja select, .grupa-polja textarea {
   width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--border-color); border-radius: 6px;
   font-size: 14px; font-family: var(--font-sans); background: var(--bg-page); color: var(--text-body); resize: vertical;
